@@ -647,3 +647,139 @@ export function habitatImpact(parameters: CreatureParameters, mapping: CreatureM
     energy,
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Evolution: metaphorical conditions over time                        */
+/* ------------------------------------------------------------------ */
+
+export type ConditionId = 'crisis' | 'equilibrium' | 'overwhelming' | 'disruption'
+
+export interface ConditionSpec {
+  id: ConditionId
+  label: Bi
+  motto: Bi
+  summary: Bi
+  /** Parameter bias applied on top of the organism, scaled by the envelope. */
+  modulators: Partial<Record<CreatureParameterId, number>>
+  /** EDM tendency target for this condition. */
+  edm: number
+  color: string
+}
+
+export const CONDITIONS: ConditionSpec[] = [
+  {
+    id: 'crisis',
+    label: { it: 'Crisi presente', en: 'Present crisis' },
+    motto: { it: 'Il corpo si stringe e scatta.', en: 'The body tightens and flickers.' },
+    summary: {
+      it: 'Irritabilità e polso salgono, la rigenerazione scende: glitch fitti, cassa serrata, tensione alta.',
+      en: 'Irritability and pulse rise, regeneration falls: dense glitch, tight kick, high tension.',
+    },
+    modulators: { irritability: 0.55, pulse: 0.45, regeneration: -0.3, membrane: -0.2 },
+    edm: 0.85,
+    color: '#f06a4a',
+  },
+  {
+    id: 'equilibrium',
+    label: { it: 'Equilibrio', en: 'Equilibrium' },
+    motto: { it: 'Il corpo trova il suo centro.', en: 'The body finds its centre.' },
+    summary: {
+      it: 'Rigenerazione e simbiosi salgono, l’irritabilità scende: respiro lungo, hat radi, spazio che ascolta.',
+      en: 'Regeneration and symbiosis rise, irritability falls: long breath, sparse hats, a room that listens.',
+    },
+    modulators: { regeneration: 0.5, symbiosis: 0.35, irritability: -0.4, pulse: -0.15 },
+    edm: 0.45,
+    color: '#a9e2d6',
+  },
+  {
+    id: 'overwhelming',
+    label: { it: 'Storico travolgente', en: 'Historical overwhelming' },
+    motto: { it: 'Il passato arriva tutto insieme.', en: 'The past arrives all at once.' },
+    summary: {
+      it: 'Crescita, tessuto e simbiosi al massimo: build lunghi, drop larghi, voci e clap che si sommano.',
+      en: 'Growth, tissue and symbiosis at maximum: long builds, wide drops, voices and claps piling up.',
+    },
+    modulators: { growth: 0.6, tissue: 0.5, symbiosis: 0.4, metabolism: 0.35 },
+    edm: 0.95,
+    color: '#f0b98a',
+  },
+  {
+    id: 'disruption',
+    label: { it: 'Disruzione futura', en: 'Future disruption' },
+    motto: { it: 'Il corpo anticipa una forma che non esiste.', en: 'The body anticipates a form that does not exist.' },
+    summary: {
+      it: 'Membrana e irritabilità salgono, la crescita accelera: intonazioni instabili, syncope, glitch a raffica.',
+      en: 'Membrane and irritability rise, growth accelerates: unstable tunings, syncopation, burst glitch.',
+    },
+    modulators: { membrane: 0.6, irritability: 0.45, growth: 0.5, pulse: 0.2 },
+    edm: 0.75,
+    color: '#a68cff',
+  },
+]
+
+export const CONDITION_SEQUENCE: ConditionId[] = ['crisis', 'equilibrium', 'overwhelming', 'disruption']
+
+export function conditionById(id: ConditionId): ConditionSpec {
+  return CONDITIONS.find((condition) => condition.id === id) ?? CONDITIONS[0]!
+}
+
+/** The narrative envelope of a condition across its segment, 0..1. */
+export function conditionEnvelope(id: ConditionId, phase: number): number {
+  const t = clamp01(phase)
+  if (id === 'crisis') return Math.sin(t * Math.PI) ** 1.4
+  if (id === 'equilibrium') return 0.55 + Math.sin(t * Math.PI) * 0.25
+  if (id === 'overwhelming') return t ** 0.7
+  return clamp01((0.45 + 0.55 * t) * (0.55 + 0.45 * ((Math.sin(t * Math.PI * 6) + 1) / 2)))
+}
+
+/** Condition-driven EDM tendency, shaped by the phase. */
+export function conditionEdm(id: ConditionId, phase: number): number {
+  const spec = conditionById(id)
+  const t = clamp01(phase)
+  const shape = id === 'crisis' ? 1 - Math.abs(t - 0.5) * 0.4 : id === 'equilibrium' ? 0.85 + Math.sin(t * Math.PI) * 0.15 : id === 'overwhelming' ? 0.75 + t * 0.25 : 0.8 + ((Math.sin(t * Math.PI * 6) + 1) / 2) * 0.2
+  return clamp01(spec.edm * shape)
+}
+
+/**
+ * Applies a metaphorical condition to the organism. The envelope makes the
+ * change breathe across the segment; intensity scales the whole gesture.
+ */
+export function applyCondition(
+  parameters: CreatureParameters,
+  id: ConditionId,
+  phase: number,
+  intensity = 1,
+): CreatureParameters {
+  const spec = conditionById(id)
+  const envelope = conditionEnvelope(id, phase) * Math.min(1, Math.max(0, intensity))
+  const next = { ...parameters }
+  const weight = envelope * 0.4
+  for (const key of Object.keys(spec.modulators) as CreatureParameterId[]) {
+    next[key] = clamp01(parameters[key] + (spec.modulators[key] ?? 0) * weight)
+  }
+  return next
+}
+
+export interface EvolutionState {
+  condition: ConditionId
+  phase: number
+  index: number
+  cycle: number
+}
+
+/** Deterministic position in the evolution sequence for a given elapsed time. */
+export function evolutionAt(elapsedSeconds: number, segmentSeconds: number): EvolutionState {
+  const segment = Math.max(4, segmentSeconds)
+  const total = segment * CONDITION_SEQUENCE.length
+  const safe = Math.max(0, elapsedSeconds)
+  const cycle = Math.floor(safe / total)
+  const within = safe % total
+  const index = Math.floor(within / segment)
+  const phase = (within % segment) / segment
+  return {
+    condition: CONDITION_SEQUENCE[index] ?? 'crisis',
+    phase: round(phase, 4),
+    index,
+    cycle,
+  }
+}

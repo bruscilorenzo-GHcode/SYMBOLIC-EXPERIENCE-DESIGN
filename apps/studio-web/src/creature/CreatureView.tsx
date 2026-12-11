@@ -1,9 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  CONDITIONS,
+  CONDITION_SEQUENCE,
   CREATURE_ORGANISMS,
   CREATURE_PARAMETERS,
   CROSS_ONTOLOGY,
   LIVING_FUNCTIONS,
+  applyCondition,
+  conditionById,
+  conditionEdm,
+  evolutionAt,
   applyLivingFunction,
   cityMobility,
   creatureMapping,
@@ -17,6 +23,7 @@ import {
   weakestObjective,
   type CreatureParameterId,
   type CreatureParameters,
+  type ConditionId,
   type LivingFunctionId,
   type OrganismId,
 } from '@aura-spec/creature'
@@ -72,6 +79,9 @@ export function CreatureView() {
   const [autoCycle, setAutoCycle] = useState(false)
   const [edm, setEdm] = useState(0.6)
   const [panel, setPanel] = useState<'habitat' | 'city'>('habitat')
+  const [evolving, setEvolving] = useState(false)
+  const [segmentSeconds, setSegmentSeconds] = useState(30)
+  const [elapsed, setElapsed] = useState(0)
   const audition = useRef<CreatureAudition | null>(null)
 
   const organism = organismById(organismId)
@@ -79,9 +89,16 @@ export function CreatureView() {
     () => applyLivingFunction(parameters, functionId, functionIntensity),
     [parameters, functionId, functionIntensity],
   )
-  const mapping = useMemo(() => creatureMapping(morphed, { edmTendency: edm }), [morphed, edm])
+  const evolution = useMemo(() => evolutionAt(elapsed, segmentSeconds), [elapsed, segmentSeconds])
+  const condition = conditionById(evolution.condition)
+  const conditioned = useMemo(
+    () => (evolving ? applyCondition(morphed, evolution.condition, evolution.phase, 1) : morphed),
+    [evolving, morphed, evolution.condition, evolution.phase],
+  )
+  const edmTendency = evolving ? conditionEdm(evolution.condition, evolution.phase) : edm
+  const mapping = useMemo(() => creatureMapping(conditioned, { edmTendency }), [conditioned, edmTendency])
   const mobility = useMemo(() => cityMobility(mapping, functionId), [mapping, functionId])
-  const impact = useMemo(() => habitatImpact(morphed, mapping), [morphed, mapping])
+  const impact = useMemo(() => habitatImpact(conditioned, mapping), [conditioned, mapping])
   const objectives = useMemo(() => edmObjectives(mapping), [mapping])
   const weakest = weakestObjective(objectives)
   const livingFunction = livingFunctionById(functionId)
@@ -108,6 +125,13 @@ export function CreatureView() {
     }, 70)
     return () => window.clearInterval(timer)
   }, [functionId])
+
+  // Automatic evolution: the four metaphorical conditions unfold over time.
+  useEffect(() => {
+    if (!evolving) return
+    const timer = window.setInterval(() => setElapsed((value) => value + 0.5), 500)
+    return () => window.clearInterval(timer)
+  }, [evolving])
 
   // Automatic cycle through the four living functions.
   useEffect(() => {
@@ -203,6 +227,39 @@ export function CreatureView() {
               {t('Morphing', 'Morphing')}: <b>{pick(livingFunction.label)}</b> · {Math.round(functionIntensity * 100)}%
             </p>
           </div>
+          <div className="cr-evolution">
+            <p className="cr-eyebrow">{t('Evoluzione automatica', 'Automatic evolution')}</p>
+            <label className="cr-auto">
+              <input type="checkbox" checked={evolving} onChange={(event) => setEvolving(event.target.checked)} />
+              {t('Condizioni metaforiche', 'Metaphorical conditions')}
+            </label>
+            <div className="cr-segment" role="group" aria-label={t('Durata condizione', 'Condition length')}>
+              {[20, 30, 45].map((seconds) => (
+                <button key={seconds} type="button" className={segmentSeconds === seconds ? 'is-active' : ''} onClick={() => setSegmentSeconds(seconds)}>
+                  {seconds}s
+                </button>
+              ))}
+            </div>
+            <ol className="cr-conditions">
+              {CONDITIONS.map((item, index) => {
+                const active = evolving && evolution.index === index
+                const passed = evolving && evolution.index > index
+                const progress = active ? evolution.phase : passed ? 1 : 0
+                return (
+                  <li key={item.id} className={`cr-condition${active ? ' is-active' : ''}`} style={{ ['--cond' as string]: item.color }}>
+                    <button type="button" onClick={() => setElapsed(index * segmentSeconds)}>
+                      <span>{pick(item.label)}</span>
+                      <i><b style={{ width: `${Math.round(progress * 100)}%` }} /></i>
+                    </button>
+                  </li>
+                )
+              })}
+            </ol>
+            <p className="cr-condition-now" style={{ color: condition.color }}>
+              {pick(condition.motto)} <em>{Math.round(evolution.phase * 100)}%</em>
+            </p>
+            <p className="cr-hint">{pick(condition.summary)}</p>
+          </div>
           <label className="cr-edm">
             <span>
               <b>{t('Tendenza EDM', 'EDM tendency')}</b>
@@ -248,6 +305,11 @@ export function CreatureView() {
           <div className="cr-stage-head">
             <strong>{pick(organism.name)}</strong>
             <span>{pick(organism.motto)}</span>
+            {evolving ? (
+              <em className="cr-condition-badge" style={{ borderColor: condition.color, color: condition.color }}>
+                {pick(condition.label)} · {Math.round(evolution.phase * 100)}%
+              </em>
+            ) : null}
           </div>
           <CreatureField
             mapping={mapping}
@@ -304,6 +366,10 @@ export function CreatureView() {
         </main>
 
         <aside className="cr-readout" aria-label={t('Lettura parametrica', 'Parametric readout')}>
+          <p className="cr-eyebrow">{t('Condizione', 'Condition')}</p>
+          <p className="cr-function-now">
+            <b style={{ color: condition.color }}>{pick(condition.label)}</b> · {t('EDM', 'EDM')} {Math.round(edmTendency * 100)}% · {Math.round(evolution.phase * 100)}%
+          </p>
           <p className="cr-eyebrow">{t('Funzione in corso', 'Current function')}</p>
           <p className="cr-function-now">
             <b>{pick(livingFunction.label)}</b> — {pick(livingFunction.verb)} · {Math.round(functionIntensity * 100)}%

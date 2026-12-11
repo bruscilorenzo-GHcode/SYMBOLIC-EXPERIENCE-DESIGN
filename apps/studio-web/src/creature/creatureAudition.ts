@@ -21,6 +21,7 @@ export class CreatureAudition {
   private drumTimer: number | null = null
   private drumStep = 0
   private mapping: CreatureSoundMapping | null = null
+  private currentTempo = 0
   private playing = false
 
   get isPlaying(): boolean {
@@ -72,6 +73,7 @@ export class CreatureAudition {
     this.filter = filter
     this.musicGain = musicGain
     this.playing = true
+    this.currentTempo = mapping.tempoBpm
     this.apply(mapping)
     master.gain.linearRampToValueAtTime(0.7, context.currentTime + 1.8)
     this.scheduleGlitch()
@@ -85,11 +87,16 @@ export class CreatureAudition {
     if (context && this.breathLfo && this.breathDepth) {
       this.breathLfo.frequency.setTargetAtTime(1 / Math.max(4, mapping.breathSeconds), context.currentTime, 0.6)
       this.breathDepth.gain.setTargetAtTime(80 + mapping.drumIntensity * 160, context.currentTime, 0.8)
-      if (this.drumTimer !== null) {
-        window.clearInterval(this.drumTimer)
-        this.drumTimer = null
+      // The grid must not restart on every mapping update: only reschedule
+      // when the tempo really changes.
+      if (Math.abs(mapping.tempoBpm - this.currentTempo) >= 1) {
+        if (this.drumTimer !== null) {
+          window.clearInterval(this.drumTimer)
+          this.drumTimer = null
+        }
+        this.currentTempo = mapping.tempoBpm
+        this.scheduleDrums()
       }
-      this.scheduleDrums()
     }
   }
 

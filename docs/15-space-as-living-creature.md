@@ -73,6 +73,21 @@ reale viene misurato.
 Riferimenti: tavole Miro del committente (`SED` board) da allineare in una revisione
 successiva; questa prima versione è un concept parametrico deterministico.
 
+## Evoluzione automatica (condizioni metaforiche)
+
+La modalità automatica fa evolvere la musica nel tempo attraverso quattro condizioni,
+ciascuna con una durata regolabile (20/30/45 s) e un inviluppo narrativo:
+
+- **Crisi presente** — irritabilità e polso salgono, rigenerazione giù: glitch fitti, cassa serrata, tensione alta.
+- **Equilibrio** — rigenerazione e simbiosi su, irritabilità giù: respiro lungo, hat radi, ascolto.
+- **Storico travolgente** — crescita, tessuto e simbiosi al massimo: build lunghi, drop larghi, clap e voci che si sommano.
+- **Disruzione futura** — membrana e irritabilità su, crescita accelerata: intonazioni instabili, syncope, glitch a raffica.
+
+La sequenza è deterministica (`evolutionAt`), con ciclo crisi → equilibrio → travolgente →
+disruzione. L'EDM tende al bersaglio della condizione (0.45–0.95) e cambia con la fase; i
+parametri sono morphati con l'inviluppo, così l'arrangiamento evolve gradualmente. Si può
+saltare a una condizione dalla timeline; l'orologio resta reversibile.
+
 ## Dataficazione EDM e habitat
 
 - **Tendenza EDM (0–1)**: misura di dataficazione, non tonalità. Alza BPM (118–140), cassa

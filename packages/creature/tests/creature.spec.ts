@@ -4,9 +4,14 @@ import {
   CROSS_ONTOLOGY,
   LIVING_FUNCTIONS,
   applyLivingFunction,
+  CONDITION_SEQUENCE,
+  applyCondition,
   cityMobility,
+  conditionEdm,
+  conditionEnvelope,
   creatureMapping,
   edmObjectives,
+  evolutionAt,
   habitatImpact,
   weakestObjective,
   microtonalTuning,
@@ -221,5 +226,58 @@ describe('habitat over human functions', () => {
     const eatImpact = habitatImpact(eating, creatureMapping(eating))
     expect(restImpact.zones.rest).toBeGreaterThan(eatImpact.zones.rest)
     expect(eatImpact.zones.nourishment).toBeGreaterThan(restImpact.zones.nourishment)
+  })
+})
+
+describe('metaphorical evolution', () => {
+  it('cycles through crisis, equilibrium, overwhelming, disruption', () => {
+    expect(CONDITION_SEQUENCE).toEqual(['crisis', 'equilibrium', 'overwhelming', 'disruption'])
+    const at0 = evolutionAt(0, 10)
+    expect(at0.condition).toBe('crisis')
+    expect(at0.index).toBe(0)
+    expect(evolutionAt(10, 10).condition).toBe('equilibrium')
+    expect(evolutionAt(20, 10).condition).toBe('overwhelming')
+    expect(evolutionAt(30, 10).condition).toBe('disruption')
+    expect(evolutionAt(40, 10)).toMatchObject({ condition: 'crisis', cycle: 1 })
+  })
+
+  it('keeps envelopes and EDM targets in range', () => {
+    for (const id of CONDITION_SEQUENCE) {
+      for (let i = 0; i <= 20; i++) {
+        expect(conditionEnvelope(id, i / 20)).toBeGreaterThanOrEqual(0)
+        expect(conditionEnvelope(id, i / 20)).toBeLessThanOrEqual(1)
+        expect(conditionEdm(id, i / 20)).toBeGreaterThanOrEqual(0)
+        expect(conditionEdm(id, i / 20)).toBeLessThanOrEqual(1)
+      }
+    }
+  })
+
+  it('moves the organism in the expected direction per condition', () => {
+    const crisis = applyCondition(base, 'crisis', 0.5, 1)
+    expect(crisis.irritability).toBeGreaterThan(base.irritability)
+    expect(crisis.pulse).toBeGreaterThan(base.pulse)
+
+    const equilibrium = applyCondition(base, 'equilibrium', 0.5, 1)
+    expect(equilibrium.regeneration).toBeGreaterThan(base.regeneration)
+    expect(equilibrium.irritability).toBeLessThan(base.irritability)
+
+    const overwhelming = applyCondition(base, 'overwhelming', 1, 1)
+    expect(overwhelming.growth).toBeGreaterThan(base.growth)
+    expect(overwhelming.tissue).toBeGreaterThan(base.tissue)
+
+    const disruption = applyCondition(base, 'disruption', 0.8, 1)
+    expect(disruption.membrane).toBeGreaterThan(base.membrane)
+    expect(disruption.irritability).toBeGreaterThan(base.irritability)
+  })
+
+  it('scales with intensity and stays bounded', () => {
+    const low = { ...base, growth: 0.2, tissue: 0.2 }
+    const half = applyCondition(low, 'overwhelming', 1, 0.5)
+    const full = applyCondition(low, 'overwhelming', 1, 1)
+    expect(half.growth).toBeLessThan(full.growth)
+    for (const value of Object.values(applyCondition({ ...base, growth: 0.98 }, 'overwhelming', 1, 1))) {
+      expect(value).toBeGreaterThanOrEqual(0)
+      expect(value).toBeLessThanOrEqual(1)
+    }
   })
 })
