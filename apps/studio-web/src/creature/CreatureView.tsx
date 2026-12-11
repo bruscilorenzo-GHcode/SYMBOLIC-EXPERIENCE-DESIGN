@@ -7,8 +7,14 @@ import {
   applyLivingFunction,
   cityMobility,
   creatureMapping,
+  edmObjectives,
+  EDM_HINTS,
+  EDM_TARGETS,
+  habitatImpact,
+  HUMAN_FUNCTION_ZONES,
   livingFunctionById,
   organismById,
+  weakestObjective,
   type CreatureParameterId,
   type CreatureParameters,
   type LivingFunctionId,
@@ -19,6 +25,7 @@ import { SystemBar } from '../system/SystemBar'
 import { CreatureField } from './CreatureField'
 import { CreatureAudition } from './creatureAudition'
 import { CityMobilityField } from './CityMobilityField'
+import { HabitatOverlay } from './HabitatOverlay'
 import './creature.css'
 
 const SPACE_LABELS: Record<string, { it: string; en: string }> = {
@@ -43,6 +50,14 @@ const SOUND_LABELS: Record<string, { it: string; en: string }> = {
   breath: { it: 'Respiro', en: 'Breath' },
 }
 
+const OBJECTIVE_LABELS: Record<string, { it: string; en: string }> = {
+  groove: { it: 'Groove', en: 'Groove' },
+  energy: { it: 'Energia', en: 'Energy' },
+  tension: { it: 'Tensione', en: 'Tension' },
+  variation: { it: 'Variazione', en: 'Variation' },
+  danceability: { it: 'Danzabilità', en: 'Danceability' },
+}
+
 const PARAMETER_LABELS: Record<CreatureParameterId, { it: string; en: string }> = Object.fromEntries(
   CREATURE_PARAMETERS.map((spec) => [spec.id, spec.label]),
 ) as Record<CreatureParameterId, { it: string; en: string }>
@@ -55,6 +70,8 @@ export function CreatureView() {
   const [functionId, setFunctionId] = useState<LivingFunctionId>('eating')
   const [functionIntensity, setFunctionIntensity] = useState(1)
   const [autoCycle, setAutoCycle] = useState(false)
+  const [edm, setEdm] = useState(0.6)
+  const [panel, setPanel] = useState<'habitat' | 'city'>('habitat')
   const audition = useRef<CreatureAudition | null>(null)
 
   const organism = organismById(organismId)
@@ -62,8 +79,11 @@ export function CreatureView() {
     () => applyLivingFunction(parameters, functionId, functionIntensity),
     [parameters, functionId, functionIntensity],
   )
-  const mapping = useMemo(() => creatureMapping(morphed), [morphed])
+  const mapping = useMemo(() => creatureMapping(morphed, { edmTendency: edm }), [morphed, edm])
   const mobility = useMemo(() => cityMobility(mapping, functionId), [mapping, functionId])
+  const impact = useMemo(() => habitatImpact(morphed, mapping), [morphed, mapping])
+  const objectives = useMemo(() => edmObjectives(mapping), [mapping])
+  const weakest = weakestObjective(objectives)
   const livingFunction = livingFunctionById(functionId)
   const t = (it: string, en: string): string => (lang === 'it' ? it : en)
   const pick = (value: { it: string; en: string }): string => (lang === 'it' ? value.it : value.en)
@@ -183,6 +203,14 @@ export function CreatureView() {
               {t('Morphing', 'Morphing')}: <b>{pick(livingFunction.label)}</b> · {Math.round(functionIntensity * 100)}%
             </p>
           </div>
+          <label className="cr-edm">
+            <span>
+              <b>{t('Tendenza EDM', 'EDM tendency')}</b>
+              <em>{Math.round(edm * 100)}</em>
+            </span>
+            <input type="range" min={0} max={1} step={0.01} value={edm} onChange={(event) => setEdm(Number(event.target.value))} />
+            <small>{t('misura, non tono: struttura ritmica, energia, sidechain', 'measure, not key: rhythmic structure, energy, sidechain')}</small>
+          </label>
           <p className="cr-eyebrow">{t('Organismo (base)', 'Organism (base)')}</p>
           <div className="cr-sliders">
             {CREATURE_PARAMETERS.map((spec) => (
@@ -229,18 +257,43 @@ export function CreatureView() {
           />
           <div className="cr-city">
             <div className="cr-city-head">
-              <strong>{t('Caso: mobilità ecologica urbana', 'Use case: urban ecological mobility')}</strong>
-              <span>{pick(organism.cityRole)}</span>
+              <div className="cr-tabs" role="group" aria-label={t('Caso applicativo', 'Use case')}>
+                <button type="button" aria-pressed={panel === 'habitat'} className={panel === 'habitat' ? 'is-active' : ''} onClick={() => setPanel('habitat')}>
+                  {t('Habitat / funzioni umane', 'Habitat / human functions')}
+                </button>
+                <button type="button" aria-pressed={panel === 'city'} className={panel === 'city' ? 'is-active' : ''} onClick={() => setPanel('city')}>
+                  {t('Città / mobilità', 'City / mobility')}
+                </button>
+              </div>
+              <span>{panel === 'habitat' ? t('La creatura preme sui quattro layout delle funzioni di base.', 'The creature presses on the four layouts of the basic functions.') : pick(organism.cityRole)}</span>
             </div>
-            <CityMobilityField mapping={mapping} mobility={mobility} functionId={functionId} />
-            <ul className="cr-mobility">
-              <li><span>{t('Portata', 'Throughput')}</span><b>{pct(mobility.throughput)}</b></li>
-              <li><span>{t('Condivisione', 'Sharing')}</span><b>{pct(mobility.sharing)}</b></li>
-              <li><span>{t('Resilienza', 'Resilience')}</span><b>{pct(mobility.resilience)}</b></li>
-              <li><span>{t('Attesa', 'Wait')}</span><b>{mobility.waitSeconds}s</b></li>
-              <li><span>{t('Energia/viaggio', 'Energy/trip')}</span><b>{pct(mobility.energyPerTrip)}</b></li>
-              <li><span>{t('Copertura', 'Coverage')}</span><b>{pct(mobility.coverage)}</b></li>
-            </ul>
+            {panel === 'habitat' ? (
+              <>
+                <HabitatOverlay parameters={morphed} mapping={mapping} impact={impact} functionId={functionId} lang={lang} />
+                <ul className="cr-mobility">
+                  {HUMAN_FUNCTION_ZONES.map((zone) => (
+                    <li key={zone.id} className={zone.functionId === functionId ? 'is-active' : ''}>
+                      <span>{pick(zone.label)}</span><b>{pct(impact.zones[zone.id])}</b>
+                    </li>
+                  ))}
+                  <li><span>{t('Comfort', 'Comfort')}</span><b>{pct(impact.comfort)}</b></li>
+                  <li><span>{t('Privacy', 'Privacy')}</span><b>{pct(impact.privacy)}</b></li>
+                  <li><span>{t('Condivisione', 'Sharing')}</span><b>{pct(impact.sharing)}</b></li>
+                </ul>
+              </>
+            ) : (
+              <>
+                <CityMobilityField mapping={mapping} mobility={mobility} functionId={functionId} />
+                <ul className="cr-mobility">
+                  <li><span>{t('Portata', 'Throughput')}</span><b>{pct(mobility.throughput)}</b></li>
+                  <li><span>{t('Condivisione', 'Sharing')}</span><b>{pct(mobility.sharing)}</b></li>
+                  <li><span>{t('Resilienza', 'Resilience')}</span><b>{pct(mobility.resilience)}</b></li>
+                  <li><span>{t('Attesa', 'Wait')}</span><b>{mobility.waitSeconds}s</b></li>
+                  <li><span>{t('Energia/viaggio', 'Energy/trip')}</span><b>{pct(mobility.energyPerTrip)}</b></li>
+                  <li><span>{t('Copertura', 'Coverage')}</span><b>{pct(mobility.coverage)}</b></li>
+                </ul>
+              </>
+            )}
           </div>
           <p className="cr-stage-note">
             {t(
@@ -275,6 +328,13 @@ export function CreatureView() {
             <div><dt>{pick(SOUND_LABELS.glitchRate!)}</dt><dd>{mapping.sound.glitchRate.toFixed(1)}/s</dd></div>
             <div><dt>{pick(SOUND_LABELS.drums!)}</dt><dd>{pct(mapping.sound.drumIntensity)}</dd></div>
             <div><dt>{pick(SOUND_LABELS.tempo!)}</dt><dd>{mapping.sound.tempoBpm} BPM</dd></div>
+            <div><dt>{t('Cassa', 'Kick')}</dt><dd>{mapping.sound.fourOnFloor ? '4/4' : '1·3'}</dd></div>
+            <div><dt>{t('Basso in levare', 'Offbeat bass')}</dt><dd>{pct(mapping.sound.offbeatBass)}</dd></div>
+            <div><dt>{t('Hat', 'Hats')}</dt><dd>{pct(mapping.sound.hatDensity)}</dd></div>
+            <div><dt>Clap</dt><dd>{pct(mapping.sound.clap)}</dd></div>
+            <div><dt>{t('Energia', 'Energy')}</dt><dd>{pct(mapping.sound.energy)}</dd></div>
+            <div><dt>{t('Variazione', 'Variation')}</dt><dd>{pct(mapping.sound.variation)}</dd></div>
+            <div><dt>Sidechain</dt><dd>{pct(mapping.sound.sidechain)}</dd></div>
             <div><dt>{pick(SOUND_LABELS.breath!)}</dt><dd>{mapping.sound.breathSeconds.toFixed(1)} s</dd></div>
           </dl>
 
@@ -284,6 +344,21 @@ export function CreatureView() {
               <li key={cents}>{cents.toFixed(1)}¢</li>
             ))}
           </ul>
+
+          <p className="cr-eyebrow">{t('Obiettivi EDM (dataficazione)', 'EDM objectives (datafication)')}</p>
+          <ul className="cr-objectives">
+            {(Object.keys(EDM_TARGETS) as Array<keyof typeof EDM_TARGETS>).map((id) => (
+              <li key={id}>
+                <span>{t(OBJECTIVE_LABELS[id].it, OBJECTIVE_LABELS[id].en)}</span>
+                <i>
+                  <b style={{ width: `${Math.round(objectives[id] * 100)}%` }} />
+                  <em style={{ left: `${Math.round(EDM_TARGETS[id] * 100)}%` }} />
+                </i>
+                <b>{Math.round(objectives[id] * 100)}%</b>
+              </li>
+            ))}
+          </ul>
+          <p className="cr-hint">{t(EDM_HINTS[weakest].it, EDM_HINTS[weakest].en)}</p>
 
           <p className="cr-eyebrow">{t('Cross-ontologia', 'Cross-ontology')}</p>
           <table className="cr-table">

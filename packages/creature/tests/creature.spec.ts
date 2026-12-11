@@ -6,6 +6,9 @@ import {
   applyLivingFunction,
   cityMobility,
   creatureMapping,
+  edmObjectives,
+  habitatImpact,
+  weakestObjective,
   microtonalTuning,
   morphParameters,
   organismById,
@@ -33,7 +36,7 @@ describe('creature cross-ontology', () => {
       expect(mapping.sound.voiceCount).toBeGreaterThanOrEqual(3)
       expect(mapping.sound.voiceCount).toBeLessThanOrEqual(8)
       expect(mapping.sound.tempoBpm).toBeGreaterThanOrEqual(118)
-      expect(mapping.sound.tempoBpm).toBeLessThanOrEqual(126)
+      expect(mapping.sound.tempoBpm).toBeLessThanOrEqual(140)
       expect(mapping.sound.drumIntensity).toBeLessThanOrEqual(0.85)
       expect(mapping.sound.breathSeconds).toBeGreaterThanOrEqual(4)
       expect(mapping.sound.breathSeconds).toBeLessThanOrEqual(11)
@@ -167,5 +170,56 @@ describe('city mobility use case', () => {
       expect(organism.cityRole.en.length).toBeGreaterThan(10)
     }
     expect(CREATURE_ORGANISMS.length).toBeGreaterThanOrEqual(9)
+  })
+})
+
+describe('EDM datafication', () => {
+  it('increases dance structure with the EDM tendency', () => {
+    const low = creatureMapping(base, { edmTendency: 0 })
+    const high = creatureMapping(base, { edmTendency: 1 })
+    expect(high.sound.tempoBpm).toBeGreaterThanOrEqual(low.sound.tempoBpm)
+    expect(high.sound.hatDensity).toBeGreaterThan(low.sound.hatDensity)
+    expect(high.sound.offbeatBass).toBeGreaterThan(low.sound.offbeatBass)
+    expect(high.sound.clap).toBeGreaterThan(low.sound.clap)
+    expect(high.sound.fourOnFloor).toBe(true)
+    expect(high.sound.sidechain).toBeGreaterThan(low.sound.sidechain)
+  })
+
+  it('keeps objective functions in 0..1 and names the weakest', () => {
+    const objectives = edmObjectives(creatureMapping(base, { edmTendency: 0.8 }))
+    for (const value of Object.values(objectives)) {
+      expect(value).toBeGreaterThanOrEqual(0)
+      expect(value).toBeLessThanOrEqual(1)
+    }
+    expect(Object.keys(objectives)).toContain(weakestObjective(objectives))
+  })
+
+  it('stays microtonal even at full EDM tendency', () => {
+    const mapping = creatureMapping(base, { edmTendency: 1 })
+    const harmonic = mapping.sound.tuningCents.filter((cents) => cents !== 0 && cents % 100 === 0)
+    expect(harmonic).toHaveLength(0)
+  })
+})
+
+describe('habitat over human functions', () => {
+  it('returns four zones and aggregate comfort in range', () => {
+    const mapping = creatureMapping(base)
+    const impact = habitatImpact(base, mapping)
+    expect(Object.keys(impact.zones)).toEqual(['nourishment', 'rest', 'care', 'social'])
+    for (const value of Object.values(impact.zones)) {
+      expect(value).toBeGreaterThanOrEqual(0)
+      expect(value).toBeLessThanOrEqual(1)
+    }
+    expect(impact.comfort).toBeGreaterThanOrEqual(0)
+    expect(impact.comfort).toBeLessThanOrEqual(1)
+  })
+
+  it('moves the matching zone with the living function', () => {
+    const sleeping = applyLivingFunction(base, 'sleeping', 1)
+    const eating = applyLivingFunction(base, 'eating', 1)
+    const restImpact = habitatImpact(sleeping, creatureMapping(sleeping))
+    const eatImpact = habitatImpact(eating, creatureMapping(eating))
+    expect(restImpact.zones.rest).toBeGreaterThan(eatImpact.zones.rest)
+    expect(eatImpact.zones.nourishment).toBeGreaterThan(restImpact.zones.nourishment)
   })
 })

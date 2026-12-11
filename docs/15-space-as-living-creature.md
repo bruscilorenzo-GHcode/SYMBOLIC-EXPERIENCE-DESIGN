@@ -72,3 +72,15 @@ reale viene misurato.
 
 Riferimenti: tavole Miro del committente (`SED` board) da allineare in una revisione
 successiva; questa prima versione è un concept parametrico deterministico.
+
+## Dataficazione EDM e habitat
+
+- **Tendenza EDM (0–1)**: misura di dataficazione, non tonalità. Alza BPM (118–140), cassa
+  quattro quarti, basso in levare, densità hat (8th/16th), clap su 2 e 4, energia, variazione
+  e sidechain. La sintesi resta microtonale e senza regole armoniche.
+- **Obiettivi EDM**: groove, energia, tensione, variazione, danzabilità — calcolati dalla
+  lettura parametrica, con bersagli e un suggerimento sul parametro più debole.
+- **Habitat / funzioni umane**: overlay della creatura sui quattro layout delle funzioni di
+  base — nutrimento, riposo, cura/riproduzione, alleanza sociale — con impatto per zona,
+  comfort, privacy, condivisione ed energia. La funzione vitale attiva evidenzia il layout
+  corrispondente; la vista Città/mobilità resta disponibile come secondo caso.

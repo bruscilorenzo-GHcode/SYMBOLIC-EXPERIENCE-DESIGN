@@ -86,12 +86,26 @@ export interface CreatureSoundMapping {
   voiceCount: number
   /** Glitch events per second, 0.4..7.4. */
   glitchRate: number
-  /** Minimal drum intensity, 0..0.85. */
+  /** Drum intensity, 0..0.85. */
   drumIntensity: number
-  /** House-oriented tempo, 118..126 BPM. */
+  /** EDM tempo, 118..140 BPM. */
   tempoBpm: number
   /** Breath period in seconds, 4..11. */
   breathSeconds: number
+  /** Four-on-the-floor kick when the EDM tendency is high. */
+  fourOnFloor: boolean
+  /** Offbeat bass push, 0..1. */
+  offbeatBass: number
+  /** 8th/16th hat density, 0..1. */
+  hatDensity: number
+  /** Clap on 2 and 4, 0..1. */
+  clap: number
+  /** Arrangement energy, 0..1. */
+  energy: number
+  /** Bar-to-bar variation and fills, 0..1. */
+  variation: number
+  /** Sidechain pump on the harmonic bus, 0..1. */
+  sidechain: number
 }
 
 export interface CreatureMapping {
@@ -300,7 +314,12 @@ export function microtonalTuning(seed: number, count: number): number[] {
   return [...new Set(values)].sort((a, b) => a - b)
 }
 
-export function creatureMapping(parameters: CreatureParameters): CreatureMapping {
+function stimulationProxy(irritability: number, metabolism: number): number {
+  return clamp01(0.25 + irritability * 0.5 + metabolism * 0.25)
+}
+
+export function creatureMapping(parameters: CreatureParameters, options: { edmTendency?: number } = {}): CreatureMapping {
+  const edm = clamp01(options.edmTendency ?? 0.55)
   const p = (id: CreatureParameterId): number => clamp01(parameters[id])
   const metabolism = p('metabolism')
   const membrane = p('membrane')
@@ -315,7 +334,9 @@ export function creatureMapping(parameters: CreatureParameters): CreatureMapping
   const voiceCount = Math.max(3, Math.min(8, 3 + Math.round((tissue + symbiosis) * 2.6)))
   const seed = seedFrom(parameters)
   const glitch = clamp01(irritability * 0.8 + (1 - regeneration) * 0.2)
-  const drumIntensity = Math.min(0.85, clamp01(0.15 + pulse * 0.5 + metabolism * 0.2))
+  const drumIntensity = Math.min(0.85, clamp01(0.2 + pulse * 0.45 + metabolism * 0.15 + edm * 0.15))
+  const fourOnFloor = edm >= 0.35 || pulse >= 0.7
+  const tempoBpm = Math.round(118 + pulse * 10 + edm * 12)
 
   return {
     space: {
@@ -335,8 +356,15 @@ export function creatureMapping(parameters: CreatureParameters): CreatureMapping
       voiceCount,
       glitchRate: round(0.4 + glitch * 7, 2),
       drumIntensity: round(drumIntensity),
-      tempoBpm: Math.round(118 + pulse * 8),
+      tempoBpm,
       breathSeconds,
+      fourOnFloor,
+      offbeatBass: round(clamp01(0.15 + edm * 0.7 + pulse * 0.15)),
+      hatDensity: round(clamp01(0.25 + edm * 0.65 + irritability * 0.1)),
+      clap: round(clamp01(edm * 0.85 + growth * 0.1)),
+      energy: round(clamp01(0.25 + edm * 0.5 + stimulationProxy(irritability, metabolism) * 0.25)),
+      variation: round(clamp01(0.2 + growth * 0.4 + edm * 0.35)),
+      sidechain: round(clamp01(edm * 0.8 * (0.3 + symbiosis * 0.7))),
     },
   }
 }
@@ -488,5 +516,134 @@ export function cityMobility(
     waitSeconds,
     energyPerTrip: round(energyPerTrip),
     coverage: round(coverage),
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Datafication: EDM objectives and habitat impact                     */
+/* ------------------------------------------------------------------ */
+
+export interface EdmObjectives {
+  groove: number
+  energy: number
+  tension: number
+  variation: number
+  danceability: number
+}
+
+export const EDM_TARGETS: EdmObjectives = {
+  groove: 0.8,
+  energy: 0.85,
+  tension: 0.45,
+  variation: 0.8,
+  danceability: 0.85,
+}
+
+export const EDM_HINTS: Record<keyof EdmObjectives, Bi> = {
+  groove: { it: 'Più polso e basso in levare: alza EDM e irritabilità.', en: 'More pulse and offbeat bass: raise EDM and irritability.' },
+  energy: { it: 'Più energia: alza metabolismo e EDM, abbassa la membrana.', en: 'More energy: raise metabolism and EDM, lower the membrane.' },
+  tension: { it: 'La tensione è bassa: aggiungi glitch con più irritabilità.', en: 'Tension is low: add glitch with more irritability.' },
+  variation: { it: 'Più variazione: alza crescita ed EDM per fill e cambi di sezione.', en: 'More variation: raise growth and EDM for fills and section changes.' },
+  danceability: { it: 'Più danzabilità: quattro quarti, hat fitti, sidechain.', en: 'More danceability: four-on-the-floor, dense hats, sidechain.' },
+}
+
+/** Datafied objective functions: what the current organism sounds like as EDM. */
+export function edmObjectives(mapping: CreatureMapping): EdmObjectives {
+  const { space, sound } = mapping
+  const groove = clamp01(
+    (sound.fourOnFloor ? 0.35 : 0.1) + sound.offbeatBass * 0.3 + sound.hatDensity * 0.25 + sound.drumIntensity * 0.1,
+  )
+  const energy = clamp01(sound.energy * 0.6 + sound.drumIntensity * 0.2 + sound.clap * 0.2)
+  const tension = clamp01(space.glitch * 0.6 + (sound.glitchRate / 7.4) * 0.4)
+  const variation = clamp01(sound.variation * 0.7 + space.growthRate * 0.3)
+  const danceability = clamp01(
+    groove * 0.4 + energy * 0.3 + (1 - Math.abs(space.breathSeconds - 6) / 6) * 0.15 + sound.sidechain * 0.15,
+  )
+  return {
+    groove: round(groove),
+    energy: round(energy),
+    tension: round(tension),
+    variation: round(variation),
+    danceability: round(danceability),
+  }
+}
+
+export function weakestObjective(objectives: EdmObjectives): keyof EdmObjectives {
+  const entries = Object.entries(objectives) as Array<[keyof EdmObjectives, number]>
+  return entries.sort((a, b) => a[1] - b[1])[0]![0]
+}
+
+/* ------------------------------------------------------------------ */
+/* Habitat: the creature over the layouts of basic human functions     */
+/* ------------------------------------------------------------------ */
+
+export type HumanFunctionZone = 'nourishment' | 'rest' | 'care' | 'social'
+
+export interface HumanFunctionZoneSpec {
+  id: HumanFunctionZone
+  label: Bi
+  /** The living function the zone hosts. */
+  functionId: LivingFunctionId
+  summary: Bi
+}
+
+export const HUMAN_FUNCTION_ZONES: HumanFunctionZoneSpec[] = [
+  {
+    id: 'nourishment',
+    label: { it: 'Nutrimento', en: 'Nourishment' },
+    functionId: 'eating',
+    summary: { it: 'Cucina, dispensa, tavola condivisa.', en: 'Kitchen, pantry, shared table.' },
+  },
+  {
+    id: 'rest',
+    label: { it: 'Riposo', en: 'Rest' },
+    functionId: 'sleeping',
+    summary: { it: 'Sonno, buio, protezione acustica.', en: 'Sleep, darkness, acoustic protection.' },
+  },
+  {
+    id: 'care',
+    label: { it: 'Cura e riproduzione', en: 'Care and reproduction' },
+    functionId: 'reproduction',
+    summary: { it: 'Cura dei piccoli, rigenerazione, intimità.', en: 'Care of the young, regeneration, intimacy.' },
+  },
+  {
+    id: 'social',
+    label: { it: 'Alleanza sociale', en: 'Social alliance' },
+    functionId: 'social',
+    summary: { it: 'Stanza comune, ospiti, negoziazione.', en: 'Common room, guests, negotiation.' },
+  },
+]
+
+export interface HabitatImpact {
+  zones: Record<HumanFunctionZone, number>
+  comfort: number
+  privacy: number
+  sharing: number
+  energy: number
+}
+
+/** How the creature presses on the four basic functions of a habitat, 0..1. */
+export function habitatImpact(parameters: CreatureParameters, mapping: CreatureMapping): HabitatImpact {
+  const zones: Record<HumanFunctionZone, number> = {
+    nourishment: clamp01(parameters.metabolism * 0.6 + parameters.tissue * 0.2 + parameters.growth * 0.2),
+    rest: clamp01((1 - parameters.pulse) * 0.4 + parameters.regeneration * 0.4 + (1 - parameters.irritability) * 0.2),
+    care: clamp01(parameters.regeneration * 0.5 + parameters.growth * 0.3 + parameters.symbiosis * 0.2),
+    social: clamp01(parameters.symbiosis * 0.7 + parameters.membrane * 0.15 + (1 - parameters.irritability) * 0.15),
+  }
+  const comfort = round((zones.nourishment + zones.rest + zones.care + zones.social) / 4)
+  const privacy = round(clamp01((1 - parameters.membrane) * 0.35 + (1 - parameters.symbiosis) * 0.35 + (1 - parameters.irritability) * 0.3))
+  const sharing = round(zones.social)
+  const energy = round(clamp01(parameters.metabolism * 0.5 + mapping.space.luminosity * 0.5))
+  return {
+    zones: {
+      nourishment: round(zones.nourishment),
+      rest: round(zones.rest),
+      care: round(zones.care),
+      social: round(zones.social),
+    },
+    comfort,
+    privacy,
+    sharing,
+    energy,
   }
 }

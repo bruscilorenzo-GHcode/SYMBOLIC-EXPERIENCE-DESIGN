@@ -16,6 +16,7 @@ export class CreatureAudition {
   private voiceGains: GainNode[] = []
   private breathLfo: OscillatorNode | null = null
   private breathDepth: GainNode | null = null
+  private musicGain: GainNode | null = null
   private glitchTimer: number | null = null
   private drumTimer: number | null = null
   private drumStep = 0
@@ -41,7 +42,9 @@ export class CreatureAudition {
     filter.type = 'lowpass'
     filter.frequency.value = 800
     filter.Q.value = 1.1
-    filter.connect(master)
+    const musicGain = context.createGain()
+    musicGain.gain.value = 1
+    filter.connect(musicGain).connect(master)
 
     for (let index = 0; index < MAX_VOICES; index++) {
       const voice = context.createOscillator()
@@ -67,6 +70,7 @@ export class CreatureAudition {
     this.context = context
     this.master = master
     this.filter = filter
+    this.musicGain = musicGain
     this.playing = true
     this.apply(mapping)
     master.gain.linearRampToValueAtTime(0.7, context.currentTime + 1.8)
@@ -118,6 +122,8 @@ export class CreatureAudition {
     this.context = null
     this.master = null
     this.filter = null
+    this.musicGain = null
+    this.drumStep = 0
     this.voices = []
     this.voiceGains = []
     this.breathLfo = null
@@ -169,21 +175,79 @@ export class CreatureAudition {
 
   private scheduleDrums(): void {
     if (!this.playing || !this.mapping) return
-    const interval = 60000 / this.mapping.tempoBpm
+    // 16th-note grid: EDM needs subdivisions, not just beats.
+    const interval = 60000 / this.mapping.tempoBpm / 4
     this.drumTimer = window.setInterval(() => this.stepDrums(), interval)
   }
 
   private stepDrums(): void {
+    if (!this.context || !this.mapping) return
+    const mapping = this.mapping
+    const step = this.drumStep % 16
+    const bar = Math.floor(this.drumStep / 16) % 8
+    this.drumStep += 1
+    const drop = bar >= 4
+    const level = mapping.drumIntensity
+
+    if (mapping.fourOnFloor) {
+      if (step % 4 === 0) this.kick(level)
+    } else if (step === 0 || step === 8) {
+      this.kick(level * 0.85)
+    }
+
+    if (mapping.hatDensity > 0.65) {
+      if (step % 2 === 0 || (drop && step % 4 === 2)) this.hat(level * 0.7)
+    } else if (step % 4 === 2) {
+      this.hat(level * 0.6)
+    }
+
+    if (drop && mapping.clap > 0.35 && (step === 4 || step === 12)) this.clap(level * 0.6)
+    if (mapping.offbeatBass > 0.45 && (step === 2 || step === 6 || step === 10 || step === 14)) {
+      this.offbeatBass(level * mapping.offbeatBass)
+    }
+    if (drop && step === 14 && Math.random() < mapping.variation * 0.5) {
+      this.glitchSnare(level * 0.5)
+    }
+  }
+
+  private clap(level: number): void {
+    const context = this.context
+    if (!context || level <= 0) return
+    const source = context.createBufferSource()
+    const buffer = context.createBuffer(1, Math.floor(context.sampleRate * 0.06), context.sampleRate)
+    const data = buffer.getChannelData(0)
+    for (let index = 0; index < data.length; index++) data[index] = Math.random() * 2 - 1
+    source.buffer = buffer
+    const band = context.createBiquadFilter()
+    band.type = 'bandpass'
+    band.frequency.value = 1600
+    band.Q.value = 1.8
+    const gain = context.createGain()
+    const now = context.currentTime
+    gain.gain.setValueAtTime(level * 0.2, now)
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.08)
+    source.connect(band).connect(gain).connect(this.master ?? context.destination)
+    source.start(now)
+  }
+
+  /** Microtonal offbeat bass: short pulses on the tuning, no harmonic grid. */
+  private offbeatBass(level: number): void {
     const context = this.context
     const mapping = this.mapping
-    if (!context || !mapping) return
-    const step = this.drumStep % 16
-    this.drumStep += 1
-    const level = mapping.drumIntensity
-    if (step % 4 === 0) this.kick(level)
-    if (step % 4 === 2) this.hat(level * 0.8)
-    if (step === 7 || step === 15) this.hat(level * 0.5)
-    if ((step === 10 || step === 14) && level > 0.35) this.glitchSnare(level * 0.4)
+    if (!context || !mapping || level <= 0) return
+    const cents = mapping.tuningCents[1] ?? mapping.tuningCents[0] ?? 0
+    const hz = (mapping.baseHz / 2) * 2 ** (cents / 1200)
+    const osc = context.createOscillator()
+    const gain = context.createGain()
+    const now = context.currentTime
+    osc.type = 'square'
+    osc.frequency.setValueAtTime(hz, now)
+    gain.gain.setValueAtTime(0.0001, now)
+    gain.gain.linearRampToValueAtTime(0.06 * level, now + 0.006)
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.13)
+    osc.connect(gain).connect(this.musicGain ?? this.filter ?? context.destination)
+    osc.start(now)
+    osc.stop(now + 0.16)
   }
 
   private kick(level: number): void {
@@ -201,6 +265,12 @@ export class CreatureAudition {
     osc.connect(gain).connect(this.master ?? context.destination)
     osc.start(now)
     osc.stop(now + 0.26)
+    // Sidechain: the harmonic bus ducks under the kick.
+    if (this.musicGain && this.mapping) {
+      const depth = this.mapping.sidechain
+      this.musicGain.gain.setTargetAtTime(1 - depth * 0.6, now, 0.01)
+      this.musicGain.gain.setTargetAtTime(1, now + 0.09, 0.08)
+    }
   }
 
   private hat(level: number): void {
