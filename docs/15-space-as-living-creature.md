@@ -27,8 +27,32 @@ Crescita → crescita → percussione.
 
 ## Organismi archetipici
 
-Embrione, Micelio, Corallo, Medusa, Fungo mucillaginoso (Physarum). Ogni archetipo è un
-preset deterministico: stessi parametri, stessa lettura di spazio e suono.
+Nove creature, dal corpo alla città: Embrione, Micelio, Corallo, Medusa, Fungo
+mucillaginoso (Physarum), Stormo, Fiume, Lichene, Batterio. Ogni archetipo è un preset
+deterministico e porta un **ruolo di mobilità urbana** (es. Stormo = transito condiviso,
+Fiume = flusso di punta, Lichene = zone lente in simbiosi, Batterio = micromobilità
+on-demand).
+
+## Funzioni vitali e morphing
+
+Quattro funzioni umane modulano l'organismo con un morphing continuo (intensità 0→1):
+
+| Funzione | Modulatori | Effetto urbano |
+|---|---|---|
+| Nutrirsi | metabolismo +, tessuto +, crescita + | più portata, più energia |
+| Dormire | polso −, irritabilità −, rigenerazione + | attese più lunghe, meno energia per viaggio |
+| Riprodursi | crescita +, tessuto −, rigenerazione + | più copertura, unità più piccole |
+| Alleanze sociali | simbiosi +, irritabilità − | più condivisione, più resilienza |
+
+Il ciclo automatico (12 s per funzione) rende visibile il morphing; ogni scelta è reversibile.
+
+## Caso città: funzione ecologica di mobilità
+
+La sezione traduce la lettura dell'organismo in metriche urbane deterministiche:
+portata (persone/h), condivisione, resilienza, attesa ai nodi (s), energia per viaggio,
+copertura. Il campo città mostra corsie, nodi, agenti: la condivisione raggruppa i corpi,
+la resilienza apre percorsi alternativi, il glitch fa attendere ai nodi. È un caso
+dimostrativo: nessun dato di traffico reale viene usato.
 
 ## Regola sonora
 

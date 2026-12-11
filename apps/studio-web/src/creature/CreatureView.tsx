@@ -3,16 +3,22 @@ import {
   CREATURE_ORGANISMS,
   CREATURE_PARAMETERS,
   CROSS_ONTOLOGY,
+  LIVING_FUNCTIONS,
+  applyLivingFunction,
+  cityMobility,
   creatureMapping,
+  livingFunctionById,
   organismById,
   type CreatureParameterId,
   type CreatureParameters,
+  type LivingFunctionId,
   type OrganismId,
 } from '@aura-spec/creature'
 import { useStudioStore } from '../state/store'
 import { SystemBar } from '../system/SystemBar'
 import { CreatureField } from './CreatureField'
 import { CreatureAudition } from './creatureAudition'
+import { CityMobilityField } from './CityMobilityField'
 import './creature.css'
 
 const SPACE_LABELS: Record<string, { it: string; en: string }> = {
@@ -46,10 +52,19 @@ export function CreatureView() {
   const [organismId, setOrganismId] = useState<OrganismId>('embryo')
   const [parameters, setParameters] = useState<CreatureParameters>(() => ({ ...organismById('embryo').parameters }))
   const [playing, setPlaying] = useState(false)
+  const [functionId, setFunctionId] = useState<LivingFunctionId>('eating')
+  const [functionIntensity, setFunctionIntensity] = useState(1)
+  const [autoCycle, setAutoCycle] = useState(false)
   const audition = useRef<CreatureAudition | null>(null)
 
   const organism = organismById(organismId)
-  const mapping = useMemo(() => creatureMapping(parameters), [parameters])
+  const morphed = useMemo(
+    () => applyLivingFunction(parameters, functionId, functionIntensity),
+    [parameters, functionId, functionIntensity],
+  )
+  const mapping = useMemo(() => creatureMapping(morphed), [morphed])
+  const mobility = useMemo(() => cityMobility(mapping, functionId), [mapping, functionId])
+  const livingFunction = livingFunctionById(functionId)
   const t = (it: string, en: string): string => (lang === 'it' ? it : en)
   const pick = (value: { it: string; en: string }): string => (lang === 'it' ? value.it : value.en)
 
@@ -58,6 +73,34 @@ export function CreatureView() {
   useEffect(() => {
     if (playing) audition.current?.update(mapping.sound)
   }, [mapping, playing])
+
+  // Smooth morph whenever the living function changes.
+  useEffect(() => {
+    setFunctionIntensity(0)
+    const timer = window.setInterval(() => {
+      setFunctionIntensity((value) => {
+        if (value >= 1) {
+          window.clearInterval(timer)
+          return 1
+        }
+        return Math.min(1, value + 0.05)
+      })
+    }, 70)
+    return () => window.clearInterval(timer)
+  }, [functionId])
+
+  // Automatic cycle through the four living functions.
+  useEffect(() => {
+    if (!autoCycle) return
+    const timer = window.setInterval(() => {
+      setFunctionId((current) => {
+        const order = LIVING_FUNCTIONS.map((fn) => fn.id)
+        const index = order.indexOf(current)
+        return order[(index + 1) % order.length]!
+      })
+    }, 12000)
+    return () => window.clearInterval(timer)
+  }, [autoCycle])
 
   const selectOrganism = (id: OrganismId): void => {
     setOrganismId(id)
@@ -116,6 +159,31 @@ export function CreatureView() {
               </button>
             ))}
           </div>
+          <div className="cr-functions">
+            <p className="cr-eyebrow">{t('Funzioni vitali', 'Living functions')}</p>
+            <div className="cr-function-chips" role="group" aria-label={t('Funzioni vitali', 'Living functions')}>
+              {LIVING_FUNCTIONS.map((fn) => (
+                <button
+                  key={fn.id}
+                  type="button"
+                  className={functionId === fn.id ? 'is-active' : ''}
+                  aria-pressed={functionId === fn.id}
+                  onClick={() => setFunctionId(fn.id)}
+                  title={pick(fn.summary)}
+                >
+                  {pick(fn.label)}
+                </button>
+              ))}
+            </div>
+            <label className="cr-auto">
+              <input type="checkbox" checked={autoCycle} onChange={(event) => setAutoCycle(event.target.checked)} />
+              {t('Ciclo automatico (12 s)', 'Automatic cycle (12 s)')}
+            </label>
+            <p className="cr-morph">
+              {t('Morphing', 'Morphing')}: <b>{pick(livingFunction.label)}</b> · {Math.round(functionIntensity * 100)}%
+            </p>
+          </div>
+          <p className="cr-eyebrow">{t('Organismo (base)', 'Organism (base)')}</p>
           <div className="cr-sliders">
             {CREATURE_PARAMETERS.map((spec) => (
               <label key={spec.id} className="cr-slider">
@@ -156,8 +224,24 @@ export function CreatureView() {
           <CreatureField
             mapping={mapping}
             playing={playing}
+            functionId={functionId}
             label={t('Campo dell’organismo', 'Organism field')}
           />
+          <div className="cr-city">
+            <div className="cr-city-head">
+              <strong>{t('Caso: mobilità ecologica urbana', 'Use case: urban ecological mobility')}</strong>
+              <span>{pick(organism.cityRole)}</span>
+            </div>
+            <CityMobilityField mapping={mapping} mobility={mobility} functionId={functionId} />
+            <ul className="cr-mobility">
+              <li><span>{t('Portata', 'Throughput')}</span><b>{pct(mobility.throughput)}</b></li>
+              <li><span>{t('Condivisione', 'Sharing')}</span><b>{pct(mobility.sharing)}</b></li>
+              <li><span>{t('Resilienza', 'Resilience')}</span><b>{pct(mobility.resilience)}</b></li>
+              <li><span>{t('Attesa', 'Wait')}</span><b>{mobility.waitSeconds}s</b></li>
+              <li><span>{t('Energia/viaggio', 'Energy/trip')}</span><b>{pct(mobility.energyPerTrip)}</b></li>
+              <li><span>{t('Copertura', 'Coverage')}</span><b>{pct(mobility.coverage)}</b></li>
+            </ul>
+          </div>
           <p className="cr-stage-note">
             {t(
               'Il corpo respira: la membrana si apre, il tessuto si addensa, il glitch è un riflesso. Il suono non segue regole armoniche: intonazione microtonale, deriva continua, percussione minima tech-glitch e house.',
@@ -167,6 +251,10 @@ export function CreatureView() {
         </main>
 
         <aside className="cr-readout" aria-label={t('Lettura parametrica', 'Parametric readout')}>
+          <p className="cr-eyebrow">{t('Funzione in corso', 'Current function')}</p>
+          <p className="cr-function-now">
+            <b>{pick(livingFunction.label)}</b> — {pick(livingFunction.verb)} · {Math.round(functionIntensity * 100)}%
+          </p>
           <p className="cr-eyebrow">{t('Spazio', 'Space')}</p>
           <dl className="cr-grid">
             <div><dt>{pick(SPACE_LABELS.stimulation!)}</dt><dd>{pct(mapping.space.stimulation)}</dd></div>

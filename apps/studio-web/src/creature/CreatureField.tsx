@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'react'
-import type { CreatureMapping } from '@aura-spec/creature'
+import type { CreatureMapping, LivingFunctionId } from '@aura-spec/creature'
 
 interface CreatureFieldProps {
   mapping: CreatureMapping
   playing: boolean
   label: string
+  functionId: LivingFunctionId | null
 }
 
 /**
@@ -12,12 +13,14 @@ interface CreatureFieldProps {
  * glitch flashes. It visualises the same parameters that drive the space and
  * the microtonal sound.
  */
-export function CreatureField({ mapping, playing, label }: CreatureFieldProps) {
+export function CreatureField({ mapping, playing, label, functionId }: CreatureFieldProps) {
   const canvas = useRef<HTMLCanvasElement | null>(null)
   const mappingRef = useRef(mapping)
   const playingRef = useRef(playing)
+  const functionRef = useRef(functionId)
   mappingRef.current = mapping
   playingRef.current = playing
+  functionRef.current = functionId
 
   useEffect(() => {
     const element = canvas.current
@@ -46,6 +49,7 @@ export function CreatureField({ mapping, playing, label }: CreatureFieldProps) {
       const cy = height / 2
       const m = mappingRef.current
       const space = m.space
+      const mode = functionRef.current
       const breath = (Math.sin((time / Math.max(4, space.breathSeconds)) * Math.PI * 2) + 1) / 2
       const baseRadius = Math.min(width, height) * (0.2 + space.density * 0.1 + breath * 0.02)
 
@@ -110,7 +114,8 @@ export function CreatureField({ mapping, playing, label }: CreatureFieldProps) {
       const particles = Math.round(space.stimulation * 90)
       for (let index = 0; index < particles; index++) {
         const angle = (index / particles) * Math.PI * 2 + time * (0.2 + space.stimulation * 0.5)
-        const radius = baseRadius * (1.2 + ((index * 37) % 100) / 100 * 1.8)
+        const inward = mode === 'eating'
+        const radius = baseRadius * (1.2 + ((index * 37) % 100) / 100 * 1.8) * (inward ? (1 - ((time * 0.35 + index * 0.13) % 0.7)) : 1)
         const x = cx + Math.cos(angle) * radius
         const y = cy + Math.sin(angle) * radius
         context.fillStyle = `hsla(${180 + (index * 17) % 120}, 80%, 70%, ${0.15 + space.stimulation * 0.4})`
@@ -132,6 +137,39 @@ export function CreatureField({ mapping, playing, label }: CreatureFieldProps) {
         }
       }
 
+      if (mode === 'sleeping') {
+        context.fillStyle = 'rgba(5, 6, 8, 0.34)'
+        context.fillRect(0, 0, width, height)
+      }
+      if (mode === 'reproduction') {
+        for (let index = 1; index <= 2; index++) {
+          const angle = time * 0.25 + index * 2.1
+          const radius = baseRadius * (1.5 + index * 0.22) * (0.8 + breath * 0.2)
+          const bx = cx + Math.cos(angle) * radius
+          const by = cy + Math.sin(angle) * radius
+          const size = baseRadius * (0.22 - index * 0.03)
+          const bud = context.createRadialGradient(bx, by, 0, bx, by, size)
+          bud.addColorStop(0, `hsla(${40 + space.luminosity * 30}, 80%, 65%, 0.9)`)
+          bud.addColorStop(1, `hsla(${190 + space.immersion * 90}, 70%, 20%, 0.1)`)
+          context.fillStyle = bud
+          context.beginPath()
+          context.arc(bx, by, size, 0, Math.PI * 2)
+          context.fill()
+        }
+      }
+      if (mode === 'social') {
+        for (let index = 0; index < 3; index++) {
+          const angle = time * 0.2 + (index / 3) * Math.PI * 2
+          const radius = baseRadius * 1.55
+          const bx = cx + Math.cos(angle) * radius
+          const by = cy + Math.sin(angle) * radius
+          context.strokeStyle = `hsla(${150 + index * 40}, 70%, 65%, 0.5)`
+          context.lineWidth = 1
+          context.beginPath()
+          context.arc(bx, by, baseRadius * 0.18, 0, Math.PI * 2)
+          context.stroke()
+        }
+      }
       if (playingRef.current) {
         context.fillStyle = `hsla(${40 + space.luminosity * 40}, 90%, 70%, 0.9)`
         context.beginPath()
@@ -139,7 +177,7 @@ export function CreatureField({ mapping, playing, label }: CreatureFieldProps) {
         context.fill()
       }
 
-      time += 0.016
+      time += mode === 'sleeping' ? 0.005 : mode === 'eating' ? 0.022 : 0.016
       frame = window.requestAnimationFrame(draw)
     }
     frame = window.requestAnimationFrame(draw)
