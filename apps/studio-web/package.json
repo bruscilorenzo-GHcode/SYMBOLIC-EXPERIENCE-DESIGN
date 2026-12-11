@@ -12,6 +12,7 @@
   "dependencies": {
     "@aura-spec/catalog": "workspace:*",
     "@aura-spec/core-acoustics": "workspace:*",
+    "@aura-spec/creature": "workspace:*",
     "@aura-spec/healing-room": "workspace:*",
     "@aura-spec/inhabiting-model": "workspace:*",
     "@aura-spec/design-bridge": "workspace:*",

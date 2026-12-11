@@ -13,6 +13,7 @@ import { SpecLabView } from './spec/SpecLabView'
 import { SiteView } from './site/SiteView'
 import { StudioView } from './play/StudioView'
 import { HealingRoomView } from './healing/HealingRoomView'
+import { CreatureView } from './creature/CreatureView'
 import { MetaplaceView } from './metaplace/MetaplaceView'
 import { useStudioStore } from './state/store'
 import { parseRoute, routePath } from './router'
@@ -102,6 +103,7 @@ export function App() {
   if (appView === 'site') return <SiteView />
   if (appView === 'play') return <StudioView />
   if (appView === 'healing') return <HealingRoomView />
+  if (appView === 'creature') return <CreatureView />
   if (appView === 'metaplace') return <MetaplaceView />
   return <SpecLabView />
 }

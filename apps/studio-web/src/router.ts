@@ -1,5 +1,5 @@
 export type RouteLang = 'it' | 'en'
-export type RouteView = 'site' | 'play' | 'spec' | 'healing' | 'metaplace'
+export type RouteView = 'site' | 'play' | 'spec' | 'healing' | 'metaplace' | 'creature'
 
 export interface AppRoute {
   lang: RouteLang
@@ -25,7 +25,9 @@ export function parseRoute(pathname: string): AppRoute {
           ? 'healing'
           : head === 'metaplace' || head === 'desire'
             ? 'metaplace'
-            : 'site'
+            : head === 'creature' || head === 'organism' || head === 'living-creature'
+              ? 'creature'
+              : 'site'
   return { lang, view }
 }
 
@@ -35,5 +37,6 @@ export function routePath(lang: RouteLang, view: RouteView): string {
   if (view === 'spec') return `${prefix}/spec`
   if (view === 'healing') return `${prefix}/healing`
   if (view === 'metaplace') return `${prefix}/metaplace`
+  if (view === 'creature') return `${prefix}/creature`
   return prefix || '/'
 }

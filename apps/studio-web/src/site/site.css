@@ -2157,6 +2157,12 @@
   background: linear-gradient(120deg, #c8ff3d, #ff6a2b 38%, #ff3fb4 62%, #2f5bff);
 }
 
+.site-nav .site-nav-place--creature::before {
+  border: 1px solid #111;
+  border-radius: 50%;
+  background: radial-gradient(circle, #06100d 0 1.8px, #a9e2d6 1.8px 3.2px, #06100d 3.2px 4.2px, #a9e2d6 4.2px);
+}
+
 .site-nav .site-nav-place:hover {
   border-color: var(--site-ink);
   background: #fff;

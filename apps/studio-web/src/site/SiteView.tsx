@@ -89,6 +89,7 @@ export function SiteView() {
           <a href="#ambienti">{copy.nav.environments}</a>
           <button type="button" className="site-nav-place site-nav-place--healing" onClick={openHealing}>{copy.nav.healing}</button>
           <button type="button" className="site-nav-place site-nav-place--metaplace" onClick={() => setAppView('metaplace')}>{copy.nav.metaplace}</button>
+          <button type="button" className="site-nav-place site-nav-place--creature" onClick={() => setAppView('creature')}>{copy.nav.creature}</button>
           <a href="#studio">{copy.nav.studio}</a>
         </nav>
         <div className="site-header-actions">

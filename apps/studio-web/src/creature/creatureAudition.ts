@@ -1,0 +1,244 @@
+import type { CreatureSoundMapping } from '@aura-spec/creature'
+
+const MAX_VOICES = 8
+
+/**
+ * Microtonal creature audition. Sustained voices are tuned in cents, not in a
+ * scale: no harmonic mandate, only continuity and drift. The percussion stays
+ * minimal, tech-glitch and house-oriented (118–126 BPM), and glitch bursts
+ * follow the irritability of the tissue.
+ */
+export class CreatureAudition {
+  private context: AudioContext | null = null
+  private master: GainNode | null = null
+  private filter: BiquadFilterNode | null = null
+  private voices: OscillatorNode[] = []
+  private voiceGains: GainNode[] = []
+  private breathLfo: OscillatorNode | null = null
+  private breathDepth: GainNode | null = null
+  private glitchTimer: number | null = null
+  private drumTimer: number | null = null
+  private drumStep = 0
+  private mapping: CreatureSoundMapping | null = null
+  private playing = false
+
+  get isPlaying(): boolean {
+    return this.playing
+  }
+
+  async start(mapping: CreatureSoundMapping): Promise<void> {
+    if (this.playing) {
+      this.update(mapping)
+      return
+    }
+    const context = new AudioContext()
+    await context.resume()
+    const master = context.createGain()
+    master.gain.value = 0
+    master.connect(context.destination)
+
+    const filter = context.createBiquadFilter()
+    filter.type = 'lowpass'
+    filter.frequency.value = 800
+    filter.Q.value = 1.1
+    filter.connect(master)
+
+    for (let index = 0; index < MAX_VOICES; index++) {
+      const voice = context.createOscillator()
+      voice.type = index % 3 === 0 ? 'triangle' : 'sine'
+      const gain = context.createGain()
+      gain.gain.value = 0
+      voice.connect(gain).connect(filter)
+      voice.start()
+      this.voices.push(voice)
+      this.voiceGains.push(gain)
+    }
+
+    const lfo = context.createOscillator()
+    lfo.type = 'sine'
+    lfo.frequency.value = 1 / Math.max(4, mapping.breathSeconds)
+    const depth = context.createGain()
+    depth.gain.value = 120
+    lfo.connect(depth).connect(filter.frequency)
+    lfo.start()
+    this.breathLfo = lfo
+    this.breathDepth = depth
+
+    this.context = context
+    this.master = master
+    this.filter = filter
+    this.playing = true
+    this.apply(mapping)
+    master.gain.linearRampToValueAtTime(0.7, context.currentTime + 1.8)
+    this.scheduleGlitch()
+    this.scheduleDrums()
+  }
+
+  update(mapping: CreatureSoundMapping): void {
+    if (!this.playing) return
+    this.apply(mapping)
+    const context = this.context
+    if (context && this.breathLfo && this.breathDepth) {
+      this.breathLfo.frequency.setTargetAtTime(1 / Math.max(4, mapping.breathSeconds), context.currentTime, 0.6)
+      this.breathDepth.gain.setTargetAtTime(80 + mapping.drumIntensity * 160, context.currentTime, 0.8)
+      if (this.drumTimer !== null) {
+        window.clearInterval(this.drumTimer)
+        this.drumTimer = null
+      }
+      this.scheduleDrums()
+    }
+  }
+
+  stop(): void {
+    if (!this.context) return
+    const context = this.context
+    this.playing = false
+    if (this.glitchTimer !== null) window.clearTimeout(this.glitchTimer)
+    if (this.drumTimer !== null) window.clearInterval(this.drumTimer)
+    this.glitchTimer = null
+    this.drumTimer = null
+    this.master?.gain.setTargetAtTime(0, context.currentTime, 0.2)
+    const voices = this.voices
+    const lfo = this.breathLfo
+    window.setTimeout(() => {
+      for (const voice of voices) {
+        try {
+          voice.stop()
+        } catch {
+          // already stopped
+        }
+      }
+      try {
+        lfo?.stop()
+      } catch {
+        // already stopped
+      }
+      void context.close()
+    }, 500)
+    this.context = null
+    this.master = null
+    this.filter = null
+    this.voices = []
+    this.voiceGains = []
+    this.breathLfo = null
+    this.breathDepth = null
+    this.mapping = null
+  }
+
+  private apply(mapping: CreatureSoundMapping): void {
+    const context = this.context
+    if (!context || !this.filter) return
+    const now = context.currentTime
+    this.mapping = mapping
+    const tuning = mapping.tuningCents.length > 0 ? mapping.tuningCents : [0]
+    this.voices.forEach((voice, index) => {
+      const active = index < mapping.voiceCount
+      const cents = tuning[index % tuning.length] ?? 0
+      const hz = mapping.baseHz * 2 ** (cents / 1200)
+      voice.frequency.setTargetAtTime(hz, now, 0.4)
+      voice.detune.setTargetAtTime(0, now, 0.4)
+      const gain = this.voiceGains[index]
+      gain?.gain.setTargetAtTime(active ? 0.16 / mapping.voiceCount : 0, now, 0.6)
+    })
+    this.filter.frequency.setTargetAtTime(450 + mapping.drumIntensity * 900 + mapping.voiceCount * 60, now, 0.6)
+  }
+
+  private scheduleGlitch(): void {
+    if (!this.playing || !this.context || !this.filter || !this.mapping) return
+    const context = this.context
+    const burst = context.createBufferSource()
+    const buffer = context.createBuffer(1, Math.floor(context.sampleRate * 0.12), context.sampleRate)
+    const data = buffer.getChannelData(0)
+    for (let index = 0; index < data.length; index++) data[index] = Math.random() * 2 - 1
+    burst.buffer = buffer
+    const band = context.createBiquadFilter()
+    band.type = 'bandpass'
+    band.frequency.value = 800 + Math.random() * 5200
+    band.Q.value = 4 + Math.random() * 8
+    const gain = context.createGain()
+    const now = context.currentTime
+    gain.gain.setValueAtTime(0, now)
+    gain.gain.linearRampToValueAtTime(0.02 + Math.random() * 0.04, now + 0.008)
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.1 + Math.random() * 0.08)
+    burst.connect(band).connect(gain).connect(this.filter)
+    burst.start(now)
+    burst.stop(now + 0.24)
+    const interval = 1000 / Math.max(0.4, this.mapping.glitchRate)
+    this.glitchTimer = window.setTimeout(() => this.scheduleGlitch(), interval * (0.6 + Math.random() * 0.8))
+  }
+
+  private scheduleDrums(): void {
+    if (!this.playing || !this.mapping) return
+    const interval = 60000 / this.mapping.tempoBpm
+    this.drumTimer = window.setInterval(() => this.stepDrums(), interval)
+  }
+
+  private stepDrums(): void {
+    const context = this.context
+    const mapping = this.mapping
+    if (!context || !mapping) return
+    const step = this.drumStep % 16
+    this.drumStep += 1
+    const level = mapping.drumIntensity
+    if (step % 4 === 0) this.kick(level)
+    if (step % 4 === 2) this.hat(level * 0.8)
+    if (step === 7 || step === 15) this.hat(level * 0.5)
+    if ((step === 10 || step === 14) && level > 0.35) this.glitchSnare(level * 0.4)
+  }
+
+  private kick(level: number): void {
+    const context = this.context
+    if (!context || level <= 0) return
+    const osc = context.createOscillator()
+    const gain = context.createGain()
+    const now = context.currentTime
+    osc.type = 'sine'
+    osc.frequency.setValueAtTime(120, now)
+    osc.frequency.exponentialRampToValueAtTime(44, now + 0.12)
+    gain.gain.setValueAtTime(0.0001, now)
+    gain.gain.linearRampToValueAtTime(0.22 * level, now + 0.006)
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22)
+    osc.connect(gain).connect(this.master ?? context.destination)
+    osc.start(now)
+    osc.stop(now + 0.26)
+  }
+
+  private hat(level: number): void {
+    const context = this.context
+    if (!context || level <= 0) return
+    const source = context.createBufferSource()
+    const buffer = context.createBuffer(1, Math.floor(context.sampleRate * 0.05), context.sampleRate)
+    const data = buffer.getChannelData(0)
+    for (let index = 0; index < data.length; index++) data[index] = Math.random() * 2 - 1
+    source.buffer = buffer
+    const high = context.createBiquadFilter()
+    high.type = 'highpass'
+    high.frequency.value = 6500
+    const gain = context.createGain()
+    const now = context.currentTime
+    gain.gain.setValueAtTime(0.05 * level, now)
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.05)
+    source.connect(high).connect(gain).connect(this.master ?? context.destination)
+    source.start(now)
+  }
+
+  private glitchSnare(level: number): void {
+    const context = this.context
+    if (!context || level <= 0) return
+    const source = context.createBufferSource()
+    const buffer = context.createBuffer(1, Math.floor(context.sampleRate * 0.08), context.sampleRate)
+    const data = buffer.getChannelData(0)
+    for (let index = 0; index < data.length; index++) data[index] = (Math.random() * 2 - 1) * 0.8
+    source.buffer = buffer
+    const band = context.createBiquadFilter()
+    band.type = 'bandpass'
+    band.frequency.value = 1800 + Math.random() * 1400
+    band.Q.value = 2
+    const gain = context.createGain()
+    const now = context.currentTime
+    gain.gain.setValueAtTime(level * 0.18, now)
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.09)
+    source.connect(band).connect(gain).connect(this.master ?? context.destination)
+    source.start(now)
+  }
+}

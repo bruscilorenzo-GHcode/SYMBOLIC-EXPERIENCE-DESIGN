@@ -3,7 +3,7 @@ import { useStudioStore } from '../state/store'
 import { ROOM_STEPS, useRoomDesign, type RoomStep } from '../healing/roomDesign'
 import './system.css'
 
-export type Place = 'mas' | 'healing' | 'metaplace'
+export type Place = 'mas' | 'healing' | 'metaplace' | 'creature'
 
 /**
  * The MUSI-CO cross-ontological bar: one app, two sections, one path.
@@ -22,6 +22,7 @@ export function SystemBar({ place, actions }: { place: Place; actions?: ReactNod
     { id: 'mas', name: 'SED', sub: 'a sensorial renaissance', go: () => setAppView('site') },
     { id: 'healing', name: 'Healing Room', sub: t('Diagnosi e cura', 'Diagnosis and care'), go: () => setAppView('healing') },
     { id: 'metaplace', name: 'Desire', sub: 'Metaplace', go: () => setAppView('metaplace') },
+    { id: 'creature', name: 'Living creature', sub: '°Space as a living creature°', go: () => setAppView('creature') },
   ]
 
   const goStep = (value: RoomStep | 5): void => {
