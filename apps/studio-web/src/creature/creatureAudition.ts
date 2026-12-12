@@ -18,6 +18,8 @@ export class CreatureAudition {
   private breathDepth: GainNode | null = null
   private musicGain: GainNode | null = null
   private glitchTimer: number | null = null
+  private accentTimer: number | null = null
+  private currentAccentRate = 0
   private drumTimer: number | null = null
   private drumStep = 0
   private mapping: CreatureSoundMapping | null = null
@@ -77,6 +79,7 @@ export class CreatureAudition {
     this.apply(mapping)
     master.gain.linearRampToValueAtTime(0.7, context.currentTime + 1.8)
     this.scheduleGlitch()
+    this.scheduleAccent()
     this.scheduleDrums()
   }
 
@@ -86,7 +89,8 @@ export class CreatureAudition {
     const context = this.context
     if (context && this.breathLfo && this.breathDepth) {
       this.breathLfo.frequency.setTargetAtTime(1 / Math.max(4, mapping.breathSeconds), context.currentTime, 0.6)
-      this.breathDepth.gain.setTargetAtTime(80 + mapping.drumIntensity * 160, context.currentTime, 0.8)
+      const stability = mapping.droneStability
+      this.breathDepth.gain.setTargetAtTime((80 + mapping.drumIntensity * 160) * (1 - stability * 0.65), context.currentTime, 0.8)
       // The grid must not restart on every mapping update: only reschedule
       // when the tempo really changes.
       if (Math.abs(mapping.tempoBpm - this.currentTempo) >= 1) {
@@ -97,6 +101,13 @@ export class CreatureAudition {
         this.currentTempo = mapping.tempoBpm
         this.scheduleDrums()
       }
+      // Accents follow the function character: restart only on a real change.
+      if (Math.abs(mapping.accentRate - this.currentAccentRate) >= 0.12) {
+        if (this.accentTimer !== null) window.clearTimeout(this.accentTimer)
+        this.accentTimer = null
+        this.currentAccentRate = mapping.accentRate
+        this.scheduleAccent()
+      }
     }
   }
 
@@ -105,8 +116,10 @@ export class CreatureAudition {
     const context = this.context
     this.playing = false
     if (this.glitchTimer !== null) window.clearTimeout(this.glitchTimer)
+    if (this.accentTimer !== null) window.clearTimeout(this.accentTimer)
     if (this.drumTimer !== null) window.clearInterval(this.drumTimer)
     this.glitchTimer = null
+    this.accentTimer = null
     this.drumTimer = null
     this.master?.gain.setTargetAtTime(0, context.currentTime, 0.2)
     const voices = this.voices
@@ -151,9 +164,12 @@ export class CreatureAudition {
       voice.frequency.setTargetAtTime(hz, now, 0.4)
       voice.detune.setTargetAtTime(0, now, 0.4)
       const gain = this.voiceGains[index]
-      gain?.gain.setTargetAtTime(active ? 0.16 / mapping.voiceCount : 0, now, 0.6)
+      // Stable drones (sleeping) fade in and hold; busy bodies move faster.
+      const smooth = mapping.droneStability > 0.7 ? 2.4 : 0.6
+      gain?.gain.setTargetAtTime(active ? 0.16 / mapping.voiceCount : 0, now, smooth)
     })
-    this.filter.frequency.setTargetAtTime(450 + mapping.drumIntensity * 900 + mapping.voiceCount * 60, now, 0.6)
+    const filterSmooth = mapping.droneStability > 0.7 ? 2.0 : 0.6
+    this.filter.frequency.setTargetAtTime(450 + mapping.drumIntensity * 900 + mapping.voiceCount * 60, now, filterSmooth)
   }
 
   private scheduleGlitch(): void {
@@ -196,6 +212,14 @@ export class CreatureAudition {
     const drop = bar >= 4
     const level = mapping.drumIntensity
 
+    // Sleeping: almost no percussion, stable drones; a soft pulse every four bars.
+    if (mapping.droneStability > 0.8) {
+      if (bar % 4 === 0 && step === 0) this.kick(level * 0.35)
+      if (bar % 2 === 0 && step === 8) this.hat(level * 0.12)
+      if (step === 14 && Math.random() < mapping.variation * 0.15) this.glitchSnare(level * 0.08)
+      return
+    }
+
     if (mapping.fourOnFloor) {
       if (step % 4 === 0) this.kick(level)
     } else if (step === 0 || step === 8) {
@@ -215,6 +239,34 @@ export class CreatureAudition {
     if (drop && step === 14 && Math.random() < mapping.variation * 0.5) {
       this.glitchSnare(level * 0.5)
     }
+  }
+
+  /**
+   * Sudden microtonal accents: short pitched blips on the tuning set, never on
+   * the semitone grid. Their rate follows the living function.
+   */
+  private scheduleAccent(): void {
+    if (!this.playing || !this.context || !this.musicGain || !this.mapping) return
+    const mapping = this.mapping
+    const context = this.context
+    const tuning = mapping.tuningCents
+    const cents = tuning[Math.floor(Math.random() * Math.max(1, tuning.length))] ?? 0
+    const hz = mapping.baseHz * 4 * 2 ** (cents / 1200)
+    const osc = context.createOscillator()
+    const gain = context.createGain()
+    const now = context.currentTime
+    osc.type = Math.random() > 0.5 ? 'triangle' : 'sine'
+    osc.frequency.setValueAtTime(hz, now)
+    osc.frequency.exponentialRampToValueAtTime(hz * (Math.random() > 0.5 ? 1.07 : 0.93), now + 0.16)
+    gain.gain.setValueAtTime(0.0001, now)
+    gain.gain.linearRampToValueAtTime(0.025 + mapping.drumIntensity * 0.03, now + 0.008)
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18 + Math.random() * 0.14)
+    osc.connect(gain).connect(this.musicGain)
+    osc.start(now)
+    osc.stop(now + 0.34)
+    this.currentAccentRate = mapping.accentRate
+    const interval = 1000 / Math.max(0.1, 0.25 + mapping.accentRate * 4)
+    this.accentTimer = window.setTimeout(() => this.scheduleAccent(), interval * (0.6 + Math.random() * 0.8))
   }
 
   private clap(level: number): void {

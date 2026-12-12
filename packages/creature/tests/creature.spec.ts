@@ -6,6 +6,7 @@ import {
   applyLivingFunction,
   CONDITION_SEQUENCE,
   applyCondition,
+  FUNCTION_TEMPO_RANGES,
   cityMobility,
   conditionEdm,
   conditionEnvelope,
@@ -18,6 +19,7 @@ import {
   morphParameters,
   organismById,
   type CreatureParameters,
+  type LivingFunctionId,
 } from '../src/index'
 
 const base: CreatureParameters = { ...CREATURE_ORGANISMS[0]!.parameters }
@@ -43,6 +45,10 @@ describe('creature cross-ontology', () => {
       expect(mapping.sound.tempoBpm).toBeGreaterThanOrEqual(118)
       expect(mapping.sound.tempoBpm).toBeLessThanOrEqual(140)
       expect(mapping.sound.drumIntensity).toBeLessThanOrEqual(0.85)
+      expect(mapping.sound.droneStability).toBeGreaterThanOrEqual(0)
+      expect(mapping.sound.droneStability).toBeLessThanOrEqual(1)
+      expect(mapping.sound.accentRate).toBeGreaterThanOrEqual(0)
+      expect(mapping.sound.accentRate).toBeLessThanOrEqual(1)
       expect(mapping.sound.breathSeconds).toBeGreaterThanOrEqual(4)
       expect(mapping.sound.breathSeconds).toBeLessThanOrEqual(11)
     }
@@ -278,6 +284,51 @@ describe('metaphorical evolution', () => {
     for (const value of Object.values(applyCondition({ ...base, growth: 0.98 }, 'overwhelming', 1, 1))) {
       expect(value).toBeGreaterThanOrEqual(0)
       expect(value).toBeLessThanOrEqual(1)
+    }
+  })
+})
+
+describe('living functions drive the music', () => {
+  it('locks the tempo to each function range', () => {
+    for (const id of Object.keys(FUNCTION_TEMPO_RANGES) as LivingFunctionId[]) {
+      const [min, max] = FUNCTION_TEMPO_RANGES[id]
+      const mapping = creatureMapping(base, { functionId: id })
+      expect(mapping.sound.tempoBpm).toBeGreaterThanOrEqual(min)
+      expect(mapping.sound.tempoBpm).toBeLessThanOrEqual(max)
+    }
+    expect(FUNCTION_TEMPO_RANGES.sleeping).toEqual([40, 60])
+    expect(FUNCTION_TEMPO_RANGES.eating).toEqual([70, 80])
+    expect(FUNCTION_TEMPO_RANGES.reproduction).toEqual([90, 110])
+    expect(FUNCTION_TEMPO_RANGES.social).toEqual([110, 130])
+  })
+
+  it('sleeping is still and drone-led, social is four-on-the-floor', () => {
+    const sleeping = creatureMapping(base, { functionId: 'sleeping' })
+    const social = creatureMapping(base, { functionId: 'social' })
+    expect(sleeping.sound.fourOnFloor).toBe(false)
+    expect(sleeping.sound.droneStability).toBeGreaterThan(0.8)
+    expect(sleeping.sound.hatDensity).toBeLessThan(0.25)
+    expect(sleeping.sound.clap).toBeLessThan(0.1)
+    expect(social.sound.fourOnFloor).toBe(true)
+    expect(social.sound.clap).toBeGreaterThan(0.5)
+    expect(social.sound.droneStability).toBeLessThan(0.5)
+  })
+
+  it('eating and reproduction sit between the two extremes', () => {
+    const eating = creatureMapping(base, { functionId: 'eating' })
+    const repro = creatureMapping(base, { functionId: 'reproduction' })
+    expect(eating.sound.hatDensity).toBeLessThan(repro.sound.hatDensity)
+    expect(eating.sound.energy).toBeLessThan(repro.sound.energy)
+    expect(repro.sound.accentRate).toBeGreaterThan(eating.sound.accentRate)
+  })
+
+  it('accent rates stay bounded and tuning stays microtonal', () => {
+    for (const id of ['sleeping', 'eating', 'reproduction', 'social'] as LivingFunctionId[]) {
+      const mapping = creatureMapping(base, { functionId: id })
+      expect(mapping.sound.accentRate).toBeGreaterThanOrEqual(0)
+      expect(mapping.sound.accentRate).toBeLessThanOrEqual(1)
+      const harmonic = mapping.sound.tuningCents.filter((cents) => cents !== 0 && cents % 100 === 0)
+      expect(harmonic).toHaveLength(0)
     }
   })
 })

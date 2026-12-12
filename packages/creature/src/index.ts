@@ -106,6 +106,10 @@ export interface CreatureSoundMapping {
   variation: number
   /** Sidechain pump on the harmonic bus, 0..1. */
   sidechain: number
+  /** Stability of the drones: high = long, still, slow-attack voices. */
+  droneStability: number
+  /** Sudden microtonal accents per second (pitched, not harmonic). */
+  accentRate: number
 }
 
 export interface CreatureMapping {
@@ -318,8 +322,12 @@ function stimulationProxy(irritability: number, metabolism: number): number {
   return clamp01(0.25 + irritability * 0.5 + metabolism * 0.25)
 }
 
-export function creatureMapping(parameters: CreatureParameters, options: { edmTendency?: number } = {}): CreatureMapping {
+export function creatureMapping(
+  parameters: CreatureParameters,
+  options: { edmTendency?: number; functionId?: LivingFunctionId | null } = {},
+): CreatureMapping {
   const edm = clamp01(options.edmTendency ?? 0.55)
+  const fn = options.functionId ? livingFunctionById(options.functionId) : null
   const p = (id: CreatureParameterId): number => clamp01(parameters[id])
   const metabolism = p('metabolism')
   const membrane = p('membrane')
@@ -335,8 +343,30 @@ export function creatureMapping(parameters: CreatureParameters, options: { edmTe
   const seed = seedFrom(parameters)
   const glitch = clamp01(irritability * 0.8 + (1 - regeneration) * 0.2)
   const drumIntensity = Math.min(0.85, clamp01(0.2 + pulse * 0.45 + metabolism * 0.15 + edm * 0.15))
-  const fourOnFloor = edm >= 0.35 || pulse >= 0.7
-  const tempoBpm = Math.round(118 + pulse * 10 + edm * 12)
+  const baseFourOnFloor = edm >= 0.35 || pulse >= 0.7
+  const baseTempo = 118 + pulse * 10 + edm * 12
+  // Living functions dominate the tempo: sleeping 40-60, eating 70-80,
+  // reproduction 90-110, social 110-130. The EDM tendency decides the spot
+  // inside the range, so the transformation is unmistakable.
+  const tempoBpm = fn
+    ? Math.round(
+        fn.tempoRange[0] +
+          (fn.tempoRange[1] - fn.tempoRange[0]) *
+            clamp01(0.25 + pulse * 0.4 + edm * 0.3 + (metabolism - 0.5) * 0.1),
+      )
+    : Math.round(baseTempo)
+
+  // The living function dominates the arrangement (85%), the organism tints it.
+  const mix = (base: number, bias: number | undefined): number => clamp01(base * 0.15 + (bias ?? base) * 0.85)
+  const fourOnFloor = fn ? (fn.id === 'social' ? true : fn.id === 'sleeping' ? false : baseFourOnFloor && fn.soundBias.fourOnFloor >= 0.5) : baseFourOnFloor
+  const offbeatBass = mix(clamp01(0.15 + edm * 0.7 + pulse * 0.15), fn?.soundBias.offbeatBass)
+  const hatDensity = mix(clamp01(0.25 + edm * 0.65 + irritability * 0.1), fn?.soundBias.hatDensity)
+  const clap = mix(clamp01(edm * 0.85 + growth * 0.1), fn?.soundBias.clap)
+  const energy = mix(clamp01(0.25 + edm * 0.5 + stimulationProxy(irritability, metabolism) * 0.25), fn?.soundBias.energy)
+  const variation = mix(clamp01(0.2 + growth * 0.4 + edm * 0.35), fn?.soundBias.variation)
+  const sidechain = mix(clamp01(edm * 0.8 * (0.3 + symbiosis * 0.7)), fn?.soundBias.sidechain)
+  const droneStability = fn ? fn.soundBias.droneStability : clamp01(0.35 + (1 - pulse) * 0.3 + regeneration * 0.35)
+  const accentRate = fn ? fn.soundBias.accentRate : clamp01(0.15 + irritability * 0.4 + growth * 0.2)
 
   return {
     space: {
@@ -359,12 +389,14 @@ export function creatureMapping(parameters: CreatureParameters, options: { edmTe
       tempoBpm,
       breathSeconds,
       fourOnFloor,
-      offbeatBass: round(clamp01(0.15 + edm * 0.7 + pulse * 0.15)),
-      hatDensity: round(clamp01(0.25 + edm * 0.65 + irritability * 0.1)),
-      clap: round(clamp01(edm * 0.85 + growth * 0.1)),
-      energy: round(clamp01(0.25 + edm * 0.5 + stimulationProxy(irritability, metabolism) * 0.25)),
-      variation: round(clamp01(0.2 + growth * 0.4 + edm * 0.35)),
-      sidechain: round(clamp01(edm * 0.8 * (0.3 + symbiosis * 0.7))),
+      offbeatBass: round(offbeatBass),
+      hatDensity: round(hatDensity),
+      clap: round(clap),
+      energy: round(energy),
+      variation: round(variation),
+      sidechain: round(sidechain),
+      droneStability: round(droneStability),
+      accentRate: round(accentRate),
     },
   }
 }
@@ -395,6 +427,25 @@ export interface CityMobilityMapping {
   coverage: number
 }
 
+export interface FunctionSoundBias {
+  fourOnFloor: number
+  offbeatBass: number
+  hatDensity: number
+  clap: number
+  sidechain: number
+  energy: number
+  variation: number
+  droneStability: number
+  accentRate: number
+}
+
+export const FUNCTION_TEMPO_RANGES: Record<LivingFunctionId, [number, number]> = {
+  sleeping: [40, 60],
+  eating: [70, 80],
+  reproduction: [90, 110],
+  social: [110, 130],
+}
+
 export interface LivingFunctionSpec {
   id: LivingFunctionId
   label: Bi
@@ -402,6 +453,8 @@ export interface LivingFunctionSpec {
   summary: Bi
   modulators: Partial<Record<CreatureParameterId, number>>
   cityBias: Partial<Record<keyof CityMobilityMapping, number>>
+  tempoRange: [number, number]
+  soundBias: FunctionSoundBias
 }
 
 export const LIVING_FUNCTIONS: LivingFunctionSpec[] = [
@@ -415,6 +468,8 @@ export const LIVING_FUNCTIONS: LivingFunctionSpec[] = [
     },
     modulators: { metabolism: 0.5, tissue: 0.3, growth: 0.4, membrane: -0.1 },
     cityBias: { throughput: 0.06, energyPerTrip: 0.05 },
+    tempoRange: FUNCTION_TEMPO_RANGES.eating,
+    soundBias: { fourOnFloor: 0.27, offbeatBass: 0.45, hatDensity: 0.45, clap: 0.2, sidechain: 0.2, energy: 0.5, variation: 0.45, droneStability: 0.6, accentRate: 0.25 },
   },
   {
     id: 'sleeping',
@@ -426,6 +481,8 @@ export const LIVING_FUNCTIONS: LivingFunctionSpec[] = [
     },
     modulators: { pulse: -0.5, irritability: -0.45, regeneration: 0.5, metabolism: -0.3, membrane: -0.1 },
     cityBias: { waitSeconds: 10, sharing: -0.04, energyPerTrip: -0.05 },
+    tempoRange: FUNCTION_TEMPO_RANGES.sleeping,
+    soundBias: { fourOnFloor: 0, offbeatBass: 0.05, hatDensity: 0.08, clap: 0, sidechain: 0.05, energy: 0.22, variation: 0.18, droneStability: 0.96, accentRate: 0.07 },
   },
   {
     id: 'reproduction',
@@ -437,6 +494,8 @@ export const LIVING_FUNCTIONS: LivingFunctionSpec[] = [
     },
     modulators: { growth: 0.6, tissue: -0.2, regeneration: 0.3, symbiosis: 0.2 },
     cityBias: { coverage: 0.08, sharing: 0.03 },
+    tempoRange: FUNCTION_TEMPO_RANGES.reproduction,
+    soundBias: { fourOnFloor: 0.55, offbeatBass: 0.65, hatDensity: 0.72, clap: 0.5, sidechain: 0.4, energy: 0.72, variation: 0.82, droneStability: 0.45, accentRate: 0.52 },
   },
   {
     id: 'social',
@@ -448,6 +507,8 @@ export const LIVING_FUNCTIONS: LivingFunctionSpec[] = [
     },
     modulators: { symbiosis: 0.6, irritability: -0.25, growth: 0.2, membrane: 0.15 },
     cityBias: { sharing: 0.1, resilience: 0.05 },
+    tempoRange: FUNCTION_TEMPO_RANGES.social,
+    soundBias: { fourOnFloor: 0.92, offbeatBass: 0.88, hatDensity: 0.86, clap: 0.85, sidechain: 0.82, energy: 0.86, variation: 0.7, droneStability: 0.32, accentRate: 0.42 },
   },
 ]
 

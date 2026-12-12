@@ -73,6 +73,21 @@ reale viene misurato.
 Riferimenti: tavole Miro del committente (`SED` board) da allineare in una revisione
 successiva; questa prima versione è un concept parametrico deterministico.
 
+## Funzioni vitali e tempo musicale
+
+La funzione vitale domina il tempo e il carattere dell'arrangiamento:
+
+| Funzione | BPM | Carattere |
+|---|---|---|
+| Dormire | 40–60 | droni stabili, attacchi lunghi, quasi nessuna percussione |
+| Nutrirsi | 70–80 | groove medio, basso in levare, hat radi |
+| Riprodursi | 90–110 | suddivisioni fitte, clap, accenti a gemmazione |
+| Alleanze sociali | 110–130 | quattro quarti, clap, sidechain, energia alta |
+
+Gli accenti sono improvvisi e **microtonali** (sul set di intonazione in cents, mai sulla griglia
+dei semitoni), come i bassi in levare e le voci. La stabilità dei droni regola attacco,
+movimento del filtro e densità percussiva.
+
 ## Evoluzione automatica (condizioni metaforiche)
 
 La modalità automatica fa evolvere la musica nel tempo attraverso quattro condizioni,
@@ -99,3 +114,16 @@ saltare a una condizione dalla timeline; l'orologio resta reversibile.
   base — nutrimento, riposo, cura/riproduzione, alleanza sociale — con impatto per zona,
   comfort, privacy, condivisione ed energia. La funzione vitale attiva evidenzia il layout
   corrispondente; la vista Città/mobilità resta disponibile come secondo caso.
+
+## Morfologia della creatura
+
+La forma non è un'icona: cambia con l'organismo, la funzione, la condizione e l'habitat.
+Ogni archetipo ha una geometria propria — embrione a blastula con cellule, micelio ramificato
+ricorsivo, corallo a polipi, medusa a campana con tentacoli, physarum a rete di vene con
+impulsi, stormo a nube di corpi, fiume a nastri, lichene a croste, batterio a corpi con
+flagelli. Le funzioni deformano il corpo: dormire contrae e spegne (droni stabili, quasi
+niente percussione), nutrirsi apre flussi in ingresso, riprodursi gemma unità figlie,
+alleanze sociali distribuiscono compagni legati. Le condizioni metaforiche aggiungono
+jaggedness (crisi), espansione (storico travolgente), shard (disruzione), calma (equilibrio).
+Il comfort dell'habitat scala il corpo e un braccio si tende verso la stanza della funzione
+attiva; il campo mostra la forma corrente in legenda (`Forma: organismo × funzione × condizione`).

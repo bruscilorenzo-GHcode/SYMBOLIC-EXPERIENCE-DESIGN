@@ -5,6 +5,7 @@ import {
   CREATURE_ORGANISMS,
   CREATURE_PARAMETERS,
   CROSS_ONTOLOGY,
+  FUNCTION_TEMPO_RANGES,
   LIVING_FUNCTIONS,
   applyCondition,
   conditionById,
@@ -96,7 +97,10 @@ export function CreatureView() {
     [evolving, morphed, evolution.condition, evolution.phase],
   )
   const edmTendency = evolving ? conditionEdm(evolution.condition, evolution.phase) : edm
-  const mapping = useMemo(() => creatureMapping(conditioned, { edmTendency }), [conditioned, edmTendency])
+  const mapping = useMemo(
+    () => creatureMapping(conditioned, { edmTendency, functionId }),
+    [conditioned, edmTendency, functionId],
+  )
   const mobility = useMemo(() => cityMobility(mapping, functionId), [mapping, functionId])
   const impact = useMemo(() => habitatImpact(conditioned, mapping), [conditioned, mapping])
   const objectives = useMemo(() => edmObjectives(mapping), [mapping])
@@ -213,7 +217,7 @@ export function CreatureView() {
                   className={functionId === fn.id ? 'is-active' : ''}
                   aria-pressed={functionId === fn.id}
                   onClick={() => setFunctionId(fn.id)}
-                  title={pick(fn.summary)}
+                  title={`${pick(fn.summary)} · ${FUNCTION_TEMPO_RANGES[fn.id][0]}–${FUNCTION_TEMPO_RANGES[fn.id][1]} BPM`}
                 >
                   {pick(fn.label)}
                 </button>
@@ -315,8 +319,16 @@ export function CreatureView() {
             mapping={mapping}
             playing={playing}
             functionId={functionId}
+            organismId={organismId}
+            conditionId={evolving ? evolution.condition : null}
+            impact={impact}
             label={t('Campo dell’organismo', 'Organism field')}
           />
+          <p className="cr-form">
+            {t('Forma', 'Form')}: <b>{pick(organism.name)}</b> × {pick(livingFunction.label)}
+            {evolving ? <> × <b style={{ color: condition.color }}>{pick(condition.label)}</b></> : null}
+            {' · '}{t('habitat', 'habitat')} {Math.round(impact.comfort * 100)}%
+          </p>
           <div className="cr-city">
             <div className="cr-city-head">
               <div className="cr-tabs" role="group" aria-label={t('Caso applicativo', 'Use case')}>
@@ -359,8 +371,8 @@ export function CreatureView() {
           </div>
           <p className="cr-stage-note">
             {t(
-              'Il corpo respira: la membrana si apre, il tessuto si addensa, il glitch è un riflesso. Il suono non segue regole armoniche: intonazione microtonale, deriva continua, percussione minima tech-glitch e house.',
-              'The body breathes: the membrane opens, the tissue thickens, glitch is a reflex. The sound follows no harmonic rules: microtonal tuning, continuous drift, minimal tech-glitch and house percussion.',
+              'Il corpo respira: la membrana si apre, il tessuto si addensa, il glitch è un riflesso. La funzione vitale domina il tempo (dormire 40–60, nutrirsi 70–80, riprodursi 90–110, alleanze 110–130) con accenti microtonali e droni stabili; nessuna regola armonica.',
+              'The body breathes: the membrane opens, the tissue thickens, glitch is a reflex. The living function dominates tempo (sleeping 40–60, eating 70–80, reproduction 90–110, social 110–130) with microtonal accents and stable drones; no harmonic rules.',
             )}
           </p>
         </main>
@@ -369,6 +381,9 @@ export function CreatureView() {
           <p className="cr-eyebrow">{t('Condizione', 'Condition')}</p>
           <p className="cr-function-now">
             <b style={{ color: condition.color }}>{pick(condition.label)}</b> · {t('EDM', 'EDM')} {Math.round(edmTendency * 100)}% · {Math.round(evolution.phase * 100)}%
+          </p>
+          <p className="cr-function-now">
+            <b>{pick(livingFunction.label)}</b> · {FUNCTION_TEMPO_RANGES[functionId][0]}–{FUNCTION_TEMPO_RANGES[functionId][1]} BPM
           </p>
           <p className="cr-eyebrow">{t('Funzione in corso', 'Current function')}</p>
           <p className="cr-function-now">
@@ -401,6 +416,8 @@ export function CreatureView() {
             <div><dt>{t('Energia', 'Energy')}</dt><dd>{pct(mapping.sound.energy)}</dd></div>
             <div><dt>{t('Variazione', 'Variation')}</dt><dd>{pct(mapping.sound.variation)}</dd></div>
             <div><dt>Sidechain</dt><dd>{pct(mapping.sound.sidechain)}</dd></div>
+            <div><dt>{t('Accenti', 'Accents')}</dt><dd>{pct(mapping.sound.accentRate)}</dd></div>
+            <div><dt>{t('Droni stabili', 'Stable drones')}</dt><dd>{pct(mapping.sound.droneStability)}</dd></div>
             <div><dt>{pick(SOUND_LABELS.breath!)}</dt><dd>{mapping.sound.breathSeconds.toFixed(1)} s</dd></div>
           </dl>
 

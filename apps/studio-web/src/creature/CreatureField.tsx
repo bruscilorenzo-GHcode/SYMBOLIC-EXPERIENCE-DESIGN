@@ -1,32 +1,67 @@
 import { useEffect, useRef } from 'react'
-import type { CreatureMapping, LivingFunctionId } from '@aura-spec/creature'
+import type {
+  ConditionId,
+  CreatureMapping,
+  HabitatImpact,
+  LivingFunctionId,
+  OrganismId,
+} from '@aura-spec/creature'
 
 interface CreatureFieldProps {
   mapping: CreatureMapping
   playing: boolean
   label: string
   functionId: LivingFunctionId | null
+  organismId: OrganismId
+  conditionId: ConditionId | null
+  impact: HabitatImpact
 }
 
-/**
- * A live organism field: a breathing membrane with tendrils, particles and
- * glitch flashes. It visualises the same parameters that drive the space and
- * the microtonal sound.
- */
-export function CreatureField({ mapping, playing, label, functionId }: CreatureFieldProps) {
+const FN_HUE: Record<LivingFunctionId, number> = {
+  sleeping: 210,
+  eating: 35,
+  reproduction: 320,
+  social: 165,
+}
+
+const COND_SCALE: Record<ConditionId, number> = {
+  crisis: 0.84,
+  equilibrium: 1,
+  overwhelming: 1.28,
+  disruption: 1.02,
+}
+
+const FN_SCALE: Record<LivingFunctionId, number> = {
+  sleeping: 0.68,
+  eating: 1,
+  reproduction: 1.06,
+  social: 0.88,
+}
+
+const HABITAT_ANGLE: Record<string, number> = {
+  nourishment: -Math.PI * 0.75,
+  rest: -Math.PI * 0.25,
+  care: Math.PI * 0.75,
+  social: Math.PI * 0.25,
+}
+
+const FUNCTION_ZONE: Record<LivingFunctionId, string> = {
+  eating: 'nourishment',
+  sleeping: 'rest',
+  reproduction: 'care',
+  social: 'social',
+}
+
+export function CreatureField({ mapping, playing, label, functionId, organismId, conditionId, impact }: CreatureFieldProps) {
   const canvas = useRef<HTMLCanvasElement | null>(null)
-  const mappingRef = useRef(mapping)
-  const playingRef = useRef(playing)
-  const functionRef = useRef(functionId)
-  mappingRef.current = mapping
-  playingRef.current = playing
-  functionRef.current = functionId
+  const refs = useRef({ mapping, playing, functionId, organismId, conditionId, impact })
+  refs.current = { mapping, playing, functionId, organismId, conditionId, impact }
 
   useEffect(() => {
     const element = canvas.current
     if (!element) return
-    const context = element.getContext('2d')
-    if (!context) return
+    const ctx = element.getContext('2d')
+    if (!ctx) return
     let frame = 0
     let time = 0
 
@@ -35,149 +70,191 @@ export function CreatureField({ mapping, playing, label, functionId }: CreatureF
       const rect = element.getBoundingClientRect()
       element.width = Math.max(1, Math.round(rect.width * dpr))
       element.height = Math.max(1, Math.round(rect.height * dpr))
-      context.setTransform(dpr, 0, 0, dpr, 0, 0)
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     }
     resize()
     const observer = new ResizeObserver(resize)
     observer.observe(element)
 
+    const blob = (cx: number, cy: number, r: number, jag: number, phase: number, points = 90): void => {
+      ctx.beginPath()
+      for (let i = 0; i <= points; i++) {
+        const a = (i / points) * Math.PI * 2
+        const wob =
+          Math.sin(a * 3 + phase) * 0.05 +
+          Math.sin(a * 5 - phase * 1.4) * jag +
+          Math.sin(a * 11 + phase * 2.1) * jag * 0.5
+        const rr = r * (1 + wob)
+        const x = cx + Math.cos(a) * rr
+        const y = cy + Math.sin(a) * rr
+        if (i === 0) ctx.moveTo(x, y)
+        else ctx.lineTo(x, y)
+      }
+      ctx.closePath()
+    }
+
     const draw = (): void => {
       const rect = element.getBoundingClientRect()
-      const width = rect.width
-      const height = rect.height
-      const cx = width / 2
-      const cy = height / 2
-      const m = mappingRef.current
-      const space = m.space
-      const mode = functionRef.current
-      const breath = (Math.sin((time / Math.max(4, space.breathSeconds)) * Math.PI * 2) + 1) / 2
-      const baseRadius = Math.min(width, height) * (0.2 + space.density * 0.1 + breath * 0.02)
+      const W = rect.width
+      const H = rect.height
+      const { mapping: m, functionId: fn, organismId: org, conditionId: cond, impact: hp, playing: live } = refs.current
+      const fnId = fn ?? 'social'
+      const hue = (FN_HUE[fnId] + m.sound.baseHz) % 360
+      const dark = fn === 'sleeping'
+      const tSpeed = fn === 'sleeping' ? 0.22 : cond === 'crisis' ? 1.5 : cond === 'disruption' ? 1.25 : 0.9
+      const t = time
+      const cx = W / 2
+      const cy = H / 2
+      const breath = (Math.sin((t / Math.max(3, m.space.breathSeconds)) * Math.PI * 2) + 1) / 2
+      const base = Math.min(W, H)
+      const condScale = cond ? COND_SCALE[cond] : 1
+      const R = base * (0.16 + m.space.density * 0.07) * FN_SCALE[fnId] * condScale * (0.88 + breath * 0.04)
+      const jag = cond === 'crisis' ? 0.12 : cond === 'disruption' ? 0.08 : cond === 'overwhelming' ? 0.03 : 0.015
 
-      const bg = context.createRadialGradient(cx, cy, 0, cx, cy, Math.max(width, height) * 0.7)
-      bg.addColorStop(0, `hsla(${200 + space.luminosity * 60}, 60%, ${8 + space.luminosity * 10}%, 1)`)
-      bg.addColorStop(1, '#07090b')
-      context.fillStyle = bg
-      context.fillRect(0, 0, width, height)
+      // background
+      const bg = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * 0.75)
+      bg.addColorStop(0, `hsla(${hue}, 55%, ${dark ? 5 : 8 + m.space.luminosity * 9}%, 1)`)
+      bg.addColorStop(1, '#06080a')
+      ctx.fillStyle = bg
+      ctx.fillRect(0, 0, W, H)
 
-      // tendrils: tissue + growth
-      const tendrils = 6 + Math.round(space.density * 18)
-      context.lineWidth = 1
-      for (let index = 0; index < tendrils; index++) {
-        const angle = (index / tendrils) * Math.PI * 2 + time * 0.04
-        const length = baseRadius * (0.6 + space.growthRate * 1.4) * (0.8 + Math.sin(time * 0.7 + index) * 0.2)
-        const control = baseRadius * 0.5
-        const x1 = cx + Math.cos(angle) * baseRadius * 0.9
-        const y1 = cy + Math.sin(angle) * baseRadius * 0.9
-        const x2 = cx + Math.cos(angle + 0.25) * control
-        const y2 = cy + Math.sin(angle + 0.25) * control
-        const x3 = cx + Math.cos(angle) * length
-        const y3 = cy + Math.sin(angle) * length
-        context.strokeStyle = `hsla(${160 + space.luminosity * 80}, ${40 + space.growthRate * 40}%, ${28 + space.aperture * 22}%, ${0.25 + space.growthRate * 0.4})`
-        context.beginPath()
-        context.moveTo(x1, y1)
-        context.quadraticCurveTo(x2, y2, x3, y3)
-        context.stroke()
-      }
+      ctx.save()
+      ctx.globalAlpha = dark ? 0.75 : 1
 
-      // membrane
-      const points = 96
-      context.beginPath()
-      for (let index = 0; index <= points; index++) {
-        const angle = (index / points) * Math.PI * 2
-        const wobble =
-          Math.sin(angle * 3 + time * 0.10) * baseRadius * 0.05 * (0.4 + space.density) +
-          Math.sin(angle * 5 - time * 0.16) * baseRadius * 0.03 * space.aperture
-        const radius = baseRadius + wobble
-        const x = cx + Math.cos(angle) * radius
-        const y = cy + Math.sin(angle) * radius
-        if (index === 0) context.moveTo(x, y)
-        else context.lineTo(x, y)
-      }
-      context.closePath()
-      const body = context.createRadialGradient(cx, cy, baseRadius * 0.15, cx, cy, baseRadius)
-      body.addColorStop(0, `hsla(${40 + space.luminosity * 30}, ${55 + space.stimulation * 35}%, ${18 + space.luminosity * 22}%, 0.95)`)
-      body.addColorStop(1, `hsla(${190 + space.immersion * 90}, 70%, ${10 + space.aperture * 16}%, 0.85)`)
-      context.fillStyle = body
-      context.fill()
-      context.lineWidth = 1 + space.aperture * 2
-      context.setLineDash(space.aperture > 0.55 ? [3, 4] : [])
-      context.strokeStyle = `hsla(${150 + space.luminosity * 90}, 80%, 70%, ${0.4 + space.aperture * 0.5})`
-      context.stroke()
-      context.setLineDash([])
+      const common = { cx, cy, R, t, hue, fn: fnId, cond, m, hp, breath, jag }
 
-      // nucleus and incoming particles (stimulation)
-      context.fillStyle = `hsla(${30 + space.luminosity * 40}, 85%, 70%, ${0.5 + breath * 0.4})`
-      context.beginPath()
-      context.arc(cx, cy, baseRadius * (0.12 + breath * 0.03), 0, Math.PI * 2)
-      context.fill()
+      if (org === 'embryo') drawEmbryo(ctx, common, blob)
+      else if (org === 'mycelium') drawMycelium(ctx, common)
+      else if (org === 'coral') drawCoral(ctx, common)
+      else if (org === 'jellyfish') drawJellyfish(ctx, common, blob)
+      else if (org === 'physarum') drawPhysarum(ctx, common)
+      else if (org === 'flock') drawFlock(ctx, common)
+      else if (org === 'river') drawRiver(ctx, common)
+      else if (org === 'lichen') drawLichen(ctx, common)
+      else drawBacterium(ctx, common)
 
-      const particles = Math.round(space.stimulation * 90)
-      for (let index = 0; index < particles; index++) {
-        const angle = (index / particles) * Math.PI * 2 + time * (0.2 + space.stimulation * 0.5)
-        const inward = mode === 'eating'
-        const radius = baseRadius * (1.2 + ((index * 37) % 100) / 100 * 1.8) * (inward ? (1 - ((time * 0.35 + index * 0.13) % 0.7)) : 1)
-        const x = cx + Math.cos(angle) * radius
-        const y = cy + Math.sin(angle) * radius
-        context.fillStyle = `hsla(${180 + (index * 17) % 120}, 80%, 70%, ${0.15 + space.stimulation * 0.4})`
-        context.beginPath()
-        context.arc(x, y, 0.8 + space.stimulation * 1.6, 0, Math.PI * 2)
-        context.fill()
-      }
+      // habitat: an arm reaches toward the room the function lives in
+      const zone = FUNCTION_ZONE[fnId]
+      const angle = HABITAT_ANGLE[zone] ?? 0
+      const reach = 0.8 + (hp.zones[zone as keyof typeof hp.zones] ?? 0.5) * 1.2
+      const startX = cx + Math.cos(angle) * R * 0.8
+      const startY = cy + Math.sin(angle) * R * 0.8
+      const endX = cx + Math.cos(angle) * R * reach
+      const endY = cy + Math.sin(angle) * R * reach
+      ctx.strokeStyle = `hsla(${hue}, 80%, 68%, 0.65)`
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.moveTo(startX, startY)
+      ctx.quadraticCurveTo(
+        cx + Math.cos(angle + 0.25) * R * (reach * 0.6),
+        cy + Math.sin(angle + 0.25) * R * (reach * 0.6),
+        endX,
+        endY,
+      )
+      ctx.stroke()
+      ctx.fillStyle = `hsla(${hue}, 85%, 70%, 0.9)`
+      ctx.beginPath()
+      ctx.arc(endX, endY, 3 + (hp.comfort ?? 0.5) * 4, 0, Math.PI * 2)
+      ctx.fill()
 
-      // glitch: hard flickers when the tissue is irritable
-      if (space.glitch > 0.2 && Math.random() < space.glitch * 0.12) {
-        const count = 1 + Math.round(space.glitch * 5)
-        for (let index = 0; index < count; index++) {
-          const w = 4 + Math.random() * 60
-          const h = 1 + Math.random() * 4
-          const x = Math.random() * width
-          const y = Math.random() * height
-          context.fillStyle = `hsla(${Math.random() * 360}, 90%, 65%, ${0.25 + Math.random() * 0.4})`
-          context.fillRect(x, y, w, h)
+      // function overlays
+      if (fn === 'eating') {
+        for (let i = 0; i < 36; i++) {
+          const a = (i / 36) * Math.PI * 2 + t * 0.7
+          const phase = (t * 0.35 + i * 0.17) % 1
+          const rr = R * (2.4 - phase * 1.5)
+          ctx.fillStyle = `hsla(${hue + 10}, 80%, 68%, ${0.75 * (1 - phase)})`
+          ctx.beginPath()
+          ctx.arc(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr, 1.4 + (1 - phase) * 1.6, 0, Math.PI * 2)
+          ctx.fill()
         }
       }
 
-      if (mode === 'sleeping') {
-        context.fillStyle = 'rgba(5, 6, 8, 0.34)'
-        context.fillRect(0, 0, width, height)
-      }
-      if (mode === 'reproduction') {
-        for (let index = 1; index <= 2; index++) {
-          const angle = time * 0.25 + index * 2.1
-          const radius = baseRadius * (1.5 + index * 0.22) * (0.8 + breath * 0.2)
-          const bx = cx + Math.cos(angle) * radius
-          const by = cy + Math.sin(angle) * radius
-          const size = baseRadius * (0.22 - index * 0.03)
-          const bud = context.createRadialGradient(bx, by, 0, bx, by, size)
-          bud.addColorStop(0, `hsla(${40 + space.luminosity * 30}, 80%, 65%, 0.9)`)
-          bud.addColorStop(1, `hsla(${190 + space.immersion * 90}, 70%, 20%, 0.1)`)
-          context.fillStyle = bud
-          context.beginPath()
-          context.arc(bx, by, size, 0, Math.PI * 2)
-          context.fill()
+      if (fn === 'reproduction') {
+        for (let i = 1; i <= 3; i++) {
+          const a = t * 0.3 + i * 2.1
+          const rr = R * (1.35 + i * 0.18) * (0.9 + breath * 0.15)
+          const bx = cx + Math.cos(a) * rr
+          const by = cy + Math.sin(a) * rr
+          const size = R * (0.3 - i * 0.05) * (0.75 + breath * 0.25)
+          const g = ctx.createRadialGradient(bx, by, 0, bx, by, size)
+          g.addColorStop(0, `hsla(${hue}, 85%, 70%, 0.95)`)
+          g.addColorStop(1, `hsla(${hue + 40}, 70%, 25%, 0.05)`)
+          ctx.fillStyle = g
+          ctx.beginPath()
+          ctx.arc(bx, by, size, 0, Math.PI * 2)
+          ctx.fill()
+          ctx.strokeStyle = `hsla(${hue}, 70%, 70%, 0.5)`
+          ctx.lineWidth = 1
+          ctx.beginPath()
+          ctx.moveTo(cx, cy)
+          ctx.lineTo(bx, by)
+          ctx.stroke()
         }
-      }
-      if (mode === 'social') {
-        for (let index = 0; index < 3; index++) {
-          const angle = time * 0.2 + (index / 3) * Math.PI * 2
-          const radius = baseRadius * 1.55
-          const bx = cx + Math.cos(angle) * radius
-          const by = cy + Math.sin(angle) * radius
-          context.strokeStyle = `hsla(${150 + index * 40}, 70%, 65%, 0.5)`
-          context.lineWidth = 1
-          context.beginPath()
-          context.arc(bx, by, baseRadius * 0.18, 0, Math.PI * 2)
-          context.stroke()
-        }
-      }
-      if (playingRef.current) {
-        context.fillStyle = `hsla(${40 + space.luminosity * 40}, 90%, 70%, 0.9)`
-        context.beginPath()
-        context.arc(width - 22, 22, 4 + breath * 2, 0, Math.PI * 2)
-        context.fill()
       }
 
-      time += mode === 'sleeping' ? 0.005 : mode === 'eating' ? 0.022 : 0.016
+      if (fn === 'social') {
+        for (let i = 0; i < 5; i++) {
+          const a = t * 0.25 + (i / 5) * Math.PI * 2
+          const rr = R * 1.7
+          const bx = cx + Math.cos(a) * rr
+          const by = cy + Math.sin(a) * rr
+          ctx.strokeStyle = `hsla(${hue + i * 12}, 70%, 66%, 0.55)`
+          ctx.beginPath()
+          ctx.arc(bx, by, R * 0.16, 0, Math.PI * 2)
+          ctx.stroke()
+          ctx.beginPath()
+          ctx.moveTo(cx, cy)
+          ctx.lineTo(bx, by)
+          ctx.stroke()
+        }
+      }
+
+      if (fn === 'sleeping') {
+        ctx.fillStyle = 'rgba(4, 6, 8, 0.4)'
+        ctx.fillRect(0, 0, W, H)
+        for (let i = 0; i < 4; i++) {
+          const yy = cy + R * 0.9 + i * 10 + ((t * 12) % 10)
+          ctx.strokeStyle = `hsla(${hue}, 50%, 70%, ${0.16 - i * 0.03})`
+          ctx.beginPath()
+          ctx.arc(cx, cy, R * (1.05 + i * 0.09), Math.PI * 0.15, Math.PI * 0.85)
+          ctx.stroke()
+        }
+      }
+
+      // condition overlays
+      if (cond === 'crisis') {
+        for (let i = 0; i < 16; i++) {
+          if (Math.random() < 0.4) {
+            ctx.fillStyle = `hsla(${hue + Math.random() * 60}, 90%, 65%, ${0.2 + Math.random() * 0.4})`
+            ctx.fillRect(Math.random() * W, Math.random() * H, 4 + Math.random() * 50, 1 + Math.random() * 3)
+          }
+        }
+      }
+      if (cond === 'disruption') {
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2 + t * 0.6
+          const rr = R * (1.2 + (i % 3) * 0.22)
+          const x = cx + Math.cos(a) * rr
+          const y = cy + Math.sin(a) * rr
+          ctx.strokeStyle = `hsla(${hue + i * 20}, 85%, 70%, 0.5)`
+          ctx.beginPath()
+          ctx.moveTo(x, y)
+          ctx.lineTo(x + Math.cos(a + 0.5) * R * 0.35, y + Math.sin(a + 0.5) * R * 0.35)
+          ctx.stroke()
+        }
+      }
+
+      ctx.restore()
+
+      if (live) {
+        ctx.fillStyle = `hsla(${hue}, 90%, 70%, 0.9)`
+        ctx.beginPath()
+        ctx.arc(W - 22, 22, 4 + breath * 2, 0, Math.PI * 2)
+        ctx.fill()
+      }
+
+      time += tSpeed * 0.016
       frame = window.requestAnimationFrame(draw)
     }
     frame = window.requestAnimationFrame(draw)
@@ -193,4 +270,240 @@ export function CreatureField({ mapping, playing, label, functionId }: CreatureF
       <span className="cr-field-label">{label}</span>
     </div>
   )
+}
+
+interface Common {
+  cx: number
+  cy: number
+  R: number
+  t: number
+  hue: number
+  fn: LivingFunctionId
+  cond: ConditionId | null
+  m: CreatureMapping
+  hp: HabitatImpact
+  breath: number
+  jag: number
+}
+
+type BlobFn = (cx: number, cy: number, r: number, jag: number, phase: number, points?: number) => void
+
+function drawEmbryo(ctx: CanvasRenderingContext2D, c: Common, blob: BlobFn): void {
+  const { cx, cy, R, t, hue, jag, m } = c
+  blob(cx, cy, R, jag, t * 0.8)
+  const g = ctx.createRadialGradient(cx, cy, R * 0.1, cx, cy, R)
+  g.addColorStop(0, `hsla(${hue}, 70%, ${16 + m.space.luminosity * 26}%, 0.95)`)
+  g.addColorStop(1, `hsla(${hue + 30}, 70%, 14%, 0.85)`)
+  ctx.fillStyle = g
+  ctx.fill()
+  ctx.strokeStyle = `hsla(${hue}, 85%, 72%, ${0.5 + c.hp.comfort * 0.4})`
+  ctx.lineWidth = 1.2 + c.jag * 12
+  ctx.stroke()
+  const cells = 8 + Math.round(c.m.space.density * 14)
+  for (let i = 0; i < cells; i++) {
+    const a = t * 0.4 + (i / cells) * Math.PI * 2
+    const rr = R * (0.32 + (i % 3) * 0.12)
+    ctx.fillStyle = `hsla(${hue + i * 9}, 80%, 70%, 0.5)`
+    ctx.beginPath()
+    ctx.arc(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr, R * (0.05 + (i % 4) * 0.015), 0, Math.PI * 2)
+    ctx.fill()
+  }
+}
+
+function drawMycelium(ctx: CanvasRenderingContext2D, c: Common): void {
+  const { cx, cy, R, t, hue, hp } = c
+  const branches = 7 + Math.round(c.m.space.density * 12)
+  const depth = 3
+  const grow = 0.7 + c.m.space.growthRate * 0.8
+  ctx.lineCap = 'round'
+  const branch = (x: number, y: number, angle: number, length: number, level: number): void => {
+    const ex = x + Math.cos(angle) * length
+    const ey = y + Math.sin(angle) * length
+    ctx.strokeStyle = `hsla(${hue + level * 18}, 75%, ${45 + level * 10}%, ${0.5 - level * 0.1})`
+    ctx.lineWidth = Math.max(0.6, 3 - level)
+    ctx.beginPath()
+    ctx.moveTo(x, y)
+    ctx.quadraticCurveTo((x + ex) / 2 + Math.sin(t + level) * 8, (y + ey) / 2, ex, ey)
+    ctx.stroke()
+    if (level > 0) {
+      branch(ex, ey, angle + 0.5, length * 0.62, level - 1)
+      branch(ex, ey, angle - 0.55, length * 0.58, level - 1)
+    }
+  }
+  for (let i = 0; i < branches; i++) {
+    const a = (i / branches) * Math.PI * 2 + Math.sin(t * 0.2 + i) * 0.2
+    branch(cx, cy, a, R * 1.3 * grow, depth)
+  }
+  ;(c.hp.comfort > 0.6 ? [0.3, 0.55, 0.8] : [0.4]).forEach((frac, i) => {
+    ctx.fillStyle = `hsla(${hue + i * 20}, 85%, 72%, 0.5)`
+    ctx.beginPath()
+    ctx.arc(cx, cy, R * frac, 0, Math.PI * 2)
+    ctx.fill()
+  })
+}
+
+function drawCoral(ctx: CanvasRenderingContext2D, c: Common): void {
+  const { cx, cy, R, t, hue } = c
+  const polyps = 18 + Math.round(c.m.space.density * 22)
+  for (let i = 0; i < polyps; i++) {
+    const a = (i / polyps) * Math.PI * 2 + Math.sin(t * 0.3 + i) * 0.15
+    const rr = R * (0.85 + ((i * 13) % 10) / 32)
+    const x = cx + Math.cos(a) * rr
+    const y = cy + Math.sin(a) * rr
+    ctx.fillStyle = `hsla(${hue + (i % 5) * 14}, 70%, ${38 + (i % 3) * 10}%, 0.85)`
+    ctx.beginPath()
+    ctx.arc(x, y, R * (0.09 + (i % 4) * 0.02), 0, Math.PI * 2)
+    ctx.fill()
+    ctx.strokeStyle = `hsla(${hue}, 60%, 65%, 0.35)`
+    ctx.beginPath()
+    ctx.arc(x, y, R * 0.15, 0, Math.PI * 2)
+    ctx.stroke()
+  }
+  ctx.fillStyle = `hsla(${hue}, 45%, 26%, 0.9)`
+  ctx.beginPath()
+  ctx.arc(cx, cy, R * 0.55, 0, Math.PI * 2)
+  ctx.fill()
+}
+
+function drawJellyfish(ctx: CanvasRenderingContext2D, c: Common, blob: BlobFn): void {
+  const { cx, cy, R, t, hue, breath } = c
+  const bellR = R * (0.85 + breath * 0.08)
+  ctx.beginPath()
+  ctx.ellipse(cx, cy, bellR, bellR * 0.66, 0, Math.PI, Math.PI * 2)
+  ctx.closePath()
+  ctx.fillStyle = `hsla(${hue}, 70%, 55%, 0.55)`
+  ctx.fill()
+  ctx.strokeStyle = `hsla(${hue}, 85%, 75%, 0.8)`
+  ctx.lineWidth = 1.4
+  ctx.stroke()
+  blob(cx, cy, bellR * 0.9, c.jag * 0.6, t * 0.6)
+  ctx.strokeStyle = `hsla(${hue}, 70%, 65%, 0.25)`
+  ctx.stroke()
+  const tentacles = 9 + Math.round(c.m.space.density * 9)
+  for (let i = 0; i < tentacles; i++) {
+    const a = Math.PI + (i / tentacles) * Math.PI
+    const x0 = cx + Math.cos(a) * bellR * 0.8
+    const length = R * (0.7 + c.m.space.growthRate * 0.9) * (0.8 + breath * 0.2)
+    ctx.strokeStyle = `hsla(${hue + 20}, 70%, 66%, 0.4)`
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    ctx.moveTo(x0, cy)
+    for (let s = 1; s <= 4; s++) {
+      const yy = cy + (length / 4) * s
+      const xx = x0 + Math.sin(t * 1.2 + i + s) * R * 0.08 * s
+      ctx.lineTo(xx, yy)
+    }
+    ctx.stroke()
+  }
+}
+
+function drawPhysarum(ctx: CanvasRenderingContext2D, c: Common): void {
+  const { cx, cy, R, t, hue, hp } = c
+  const nodes = 14 + Math.round(c.m.space.density * 16)
+  const positions: Array<[number, number]> = []
+  for (let i = 0; i < nodes; i++) {
+    const a = (i / nodes) * Math.PI * 2 + Math.sin(i * 3.1) * 0.6
+    const rr = R * (0.5 + ((i * 7) % 10) / 14)
+    positions.push([cx + Math.cos(a) * rr, cy + Math.sin(a) * rr])
+  }
+  ctx.lineWidth = 1
+  for (let i = 0; i < positions.length; i++) {
+    const [x1, y1] = positions[i]!
+    for (let j = i + 1; j < positions.length; j++) {
+      const [x2, y2] = positions[j]!
+      const d = Math.hypot(x2 - x1, y2 - y1)
+      if (d > R * 0.55) continue
+      ctx.strokeStyle = `hsla(${hue}, 70%, 60%, ${0.25 * (1 - d / (R * 0.55))})`
+      ctx.beginPath()
+      ctx.moveTo(x1, y1)
+      ctx.lineTo(x2, y2)
+      ctx.stroke()
+    }
+  }
+  positions.forEach(([x, y], i) => {
+    const pulse = (Math.sin(t * 2 + i * 0.7) + 1) / 2
+    ctx.fillStyle = `hsla(${hue + i * 6}, 85%, 70%, ${0.4 + pulse * 0.5})`
+    ctx.beginPath()
+    ctx.arc(x, y, 1.5 + pulse * 2 + (hp.comfort > 0.6 ? 1 : 0), 0, Math.PI * 2)
+    ctx.fill()
+  })
+}
+
+function drawFlock(ctx: CanvasRenderingContext2D, c: Common): void {
+  const { cx, cy, R, t, hue, hp } = c
+  const count = 60 + Math.round(c.m.space.stimulation * 120)
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2
+    const rr = R * (0.9 + Math.sin(i * 1.7 + t * 1.2) * 0.35)
+    const wobble = Math.sin(t * 2 + i * 0.9) * R * 0.15
+    const x = cx + Math.cos(a) * rr + Math.cos(t + i) * wobble * 0.4
+    const y = cy + Math.sin(a) * rr * 0.65 + Math.sin(t * 1.3 + i) * wobble * 0.4
+    ctx.fillStyle = `hsla(${hue + (i % 7) * 8}, 80%, 72%, ${0.5 + hp.sharing * 0.4})`
+    ctx.fillRect(x, y, 1.6 + (i % 3) * 0.8, 1.6 + (i % 3) * 0.8)
+  }
+  ctx.strokeStyle = `hsla(${hue}, 70%, 70%, 0.25)`
+  ctx.beginPath()
+  ctx.ellipse(cx, cy, R * 1.25, R * 0.7, 0, 0, Math.PI * 2)
+  ctx.stroke()
+}
+
+function drawRiver(ctx: CanvasRenderingContext2D, c: Common): void {
+  const { cx, cy, R, t, hue, m } = c
+  const ribbons = 4 + Math.round(m.space.density * 5)
+  for (let i = 0; i < ribbons; i++) {
+    const offset = (i - ribbons / 2) * R * 0.18
+    ctx.strokeStyle = `hsla(${hue + i * 12}, 75%, ${55 + i * 4}%, 0.5)`
+    ctx.lineWidth = 1.6
+    ctx.beginPath()
+    for (let x = -1.4; x <= 1.4; x += 0.08) {
+      const px = cx + x * R
+      const py = cy + offset + Math.sin(x * 2.2 + t * 1.4 + i) * R * 0.18
+      if (x === -1.4) ctx.moveTo(px, py)
+      else ctx.lineTo(px, py)
+    }
+    ctx.stroke()
+  }
+}
+
+function drawLichen(ctx: CanvasRenderingContext2D, c: Common): void {
+  const { cx, cy, R, t, hue } = c
+  const patches = 22 + Math.round(c.m.space.density * 20)
+  for (let i = 0; i < patches; i++) {
+    const a = (i / patches) * Math.PI * 2 + Math.sin(i * 2.7) * 0.5
+    const rr = R * (0.55 + ((i * 11) % 10) / 16)
+    const x = cx + Math.cos(a) * rr
+    const y = cy + Math.sin(a) * rr
+    ctx.fillStyle = `hsla(${hue + (i % 4) * 10}, 45%, ${26 + (i % 3) * 8}%, 0.85)`
+    ctx.beginPath()
+    ctx.arc(x, y, R * (0.06 + ((i * 3) % 5) * 0.015), 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.strokeStyle = `hsla(${hue}, 55%, 60%, 0.35)`
+  ctx.beginPath()
+  ctx.arc(cx, cy, R * (0.9 + Math.sin(t * 0.15) * 0.02), 0, Math.PI * 2)
+  ctx.stroke()
+}
+
+function drawBacterium(ctx: CanvasRenderingContext2D, c: Common): void {
+  const { cx, cy, R, t, hue } = c
+  const bodies = 2 + Math.round(c.m.space.density * 4)
+  for (let i = 0; i < bodies; i++) {
+    const a = (i / bodies) * Math.PI * 2 + t * 0.15
+    const rr = R * (0.4 + i * 0.18)
+    const x = cx + Math.cos(a) * rr
+    const y = cy + Math.sin(a) * rr
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.rotate(a + t * 0.1)
+    ctx.fillStyle = `hsla(${hue + i * 12}, 75%, 65%, 0.75)`
+    ctx.beginPath()
+    ctx.ellipse(0, 0, R * 0.28, R * 0.13, 0, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.strokeStyle = `hsla(${hue + i * 12}, 80%, 75%, 0.5)`
+    ctx.beginPath()
+    ctx.moveTo(-R * 0.3, 0)
+    ctx.lineTo(-R * 0.55, Math.sin(t * 3 + i) * R * 0.1)
+    ctx.stroke()
+    ctx.restore()
+  }
 }

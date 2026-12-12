@@ -665,3 +665,15 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
+
+.cr-form {
+  margin: 0;
+  font: 400 8.5px/1.4 'IBM Plex Mono', ui-monospace, monospace;
+  letter-spacing: 0.04em;
+  color: rgba(233, 236, 239, 0.5);
+}
+
+.cr-form b {
+  color: #a9e2d6;
+  font-weight: 500;
+}
