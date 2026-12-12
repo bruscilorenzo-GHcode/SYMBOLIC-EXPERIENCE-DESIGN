@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import type {
   ConditionId,
   CreatureMapping,
+  CreatureParameters,
   HabitatImpact,
   LivingFunctionId,
   OrganismId,
@@ -15,6 +16,7 @@ interface CreatureFieldProps {
   organismId: OrganismId
   conditionId: ConditionId | null
   impact: HabitatImpact
+  parameters: CreatureParameters
 }
 
 const FN_HUE: Record<LivingFunctionId, number> = {
@@ -52,10 +54,10 @@ const FUNCTION_ZONE: Record<LivingFunctionId, string> = {
   social: 'social',
 }
 
-export function CreatureField({ mapping, playing, label, functionId, organismId, conditionId, impact }: CreatureFieldProps) {
+export function CreatureField({ mapping, playing, label, functionId, organismId, conditionId, impact, parameters }: CreatureFieldProps) {
   const canvas = useRef<HTMLCanvasElement | null>(null)
-  const refs = useRef({ mapping, playing, functionId, organismId, conditionId, impact })
-  refs.current = { mapping, playing, functionId, organismId, conditionId, impact }
+  const refs = useRef({ mapping, playing, functionId, organismId, conditionId, impact, parameters })
+  refs.current = { mapping, playing, functionId, organismId, conditionId, impact, parameters }
 
   useEffect(() => {
     const element = canvas.current
@@ -93,11 +95,130 @@ export function CreatureField({ mapping, playing, label, functionId, organismId,
       ctx.closePath()
     }
 
+    const drawFilaments = (c: Common, p: CreatureParameters): void => {
+      const { cx, cy, R, t, hue, fn, cond, m } = c
+      const count = 10 + Math.round(p.tissue * 10 + p.growth * 8 + p.symbiosis * 6)
+      const speed = (m.sound.tempoBpm / 60) * (0.1 + p.metabolism * 0.2)
+      const reach = R * (1.15 + p.growth * 1.5 + p.membrane * 0.5)
+      const alphaBase = 0.14 + p.regeneration * 0.28 + m.space.luminosity * 0.18
+      const dim = fn === 'sleeping' ? 0.55 : 1
+      ctx.save()
+      ctx.globalCompositeOperation = 'lighter'
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2 + Math.sin(t * 0.25 + i * 1.3) * 0.25
+        const bend = Math.sin(t * speed * 6 + i * 1.7) * R * 0.16 * (0.4 + p.irritability)
+        const jitter = cond === 'crisis' ? Math.sin(t * 24 + i) * R * 0.02 : 0
+        const x1 = cx + Math.cos(a) * R * 0.85 + jitter
+        const y1 = cy + Math.sin(a) * R * 0.85 + jitter
+        const x2 = cx + Math.cos(a) * reach * 0.7 + Math.cos(a + 1.2) * bend
+        const y2 = cy + Math.sin(a) * reach * 0.7 + Math.sin(a + 1.2) * bend
+        const x3 = cx + Math.cos(a + 0.12) * reach + jitter
+        const y3 = cy + Math.sin(a + 0.12) * reach + jitter
+        ctx.strokeStyle = `hsla(${hue + i * 5}, 72%, 62%, ${alphaBase * dim})`
+        ctx.lineWidth = 0.7 + p.tissue * 1.8
+        ctx.beginPath()
+        ctx.moveTo(x1, y1)
+        ctx.quadraticCurveTo(x2, y2, x3, y3)
+        ctx.stroke()
+        // travelling energy beads along the filament
+        for (let k = 0; k < 2; k++) {
+          const u = (t * speed + i * 0.21 + k * 0.5) % 1
+          const inv = 1 - u
+          const bx = inv * inv * x1 + 2 * inv * u * x2 + u * u * x3
+          const by = inv * inv * y1 + 2 * inv * u * y2 + u * u * y3
+          ctx.shadowBlur = 10
+          ctx.shadowColor = `hsla(${hue + 20}, 90%, 70%, 0.8)`
+          ctx.fillStyle = `hsla(${hue + i * 6}, 90%, 72%, ${(0.35 + p.metabolism * 0.5) * dim})`
+          ctx.beginPath()
+          ctx.arc(bx, by, 1 + p.metabolism * 2.2, 0, Math.PI * 2)
+          ctx.fill()
+          ctx.shadowBlur = 0
+        }
+      }
+      // mobility stabbing: short sparks along the filaments
+      if (m.sound.stab > 0.45 && Math.random() < Math.min(0.5, m.sound.clusterRate * 0.02)) {
+        const sparks = 3 + Math.round(m.sound.clusterSize * 0.6)
+        for (let i = 0; i < sparks; i++) {
+          const a = Math.random() * Math.PI * 2
+          const r0 = R * 0.9
+          const r1 = R * (1.2 + Math.random() * 0.9)
+          ctx.strokeStyle = `hsla(${hue + Math.random() * 80}, 95%, 75%, ${0.5 + m.sound.stab * 0.4})`
+          ctx.lineWidth = 1.6
+          ctx.beginPath()
+          ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0)
+          ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1)
+          ctx.stroke()
+        }
+      }
+      ctx.restore()
+    }
+
+    const drawCells = (c: Common, p: CreatureParameters): void => {
+      const { cx, cy, R, t, hue, fn, cond, m, breath } = c
+      const count = 6 + Math.round(p.tissue * 16 + m.space.density * 10)
+      const baseSize = R * (0.032 + p.metabolism * 0.03 + p.regeneration * 0.025)
+      const dim = fn === 'sleeping' ? 0.5 : 1
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2 + t * 0.12 + Math.sin(i * 2.7) * 0.3
+        const rr = R * (0.15 + ((i * 11) % 10) / 20)
+        const jitter = cond === 'crisis' ? Math.sin(t * 18 + i) * R * 0.015 : 0
+        const x = cx + Math.cos(a) * rr + jitter
+        const y = cy + Math.sin(a) * rr + jitter
+        const pulse = 0.8 + breath * 0.4
+        const size = baseSize * pulse * (cond === 'overwhelming' ? 1.18 : 1)
+        const glow = ctx.createRadialGradient(x, y, 0, x, y, size * 2.4)
+        glow.addColorStop(0, `hsla(${hue + i * 6}, 85%, 72%, ${0.9 * dim})`)
+        glow.addColorStop(1, `hsla(${hue + 40}, 70%, 30%, 0)`)
+        ctx.shadowBlur = 14
+        ctx.shadowColor = `hsla(${hue + 10}, 90%, 65%, 0.7)`
+        ctx.fillStyle = glow
+        ctx.beginPath()
+        ctx.arc(x, y, size * 2.4, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.shadowBlur = 0
+        ctx.fillStyle = `hsla(${hue + i * 4}, 75%, 78%, ${0.85 * dim})`
+        ctx.beginPath()
+        ctx.arc(x, y, size, 0, Math.PI * 2)
+        ctx.fill()
+        // nucleus
+        ctx.fillStyle = `hsla(${hue + 60}, 80%, 85%, ${0.6 * dim})`
+        ctx.beginPath()
+        ctx.arc(x + size * 0.15, y - size * 0.15, size * 0.35, 0, Math.PI * 2)
+        ctx.fill()
+
+        if (fn === 'reproduction') {
+          const sep = size * (1.6 + Math.sin(t * 1.4 + i) * 0.6)
+          const bx = cx + Math.cos(a + 0.4) * (rr + sep)
+          const by = cy + Math.sin(a + 0.4) * (rr + sep)
+          ctx.fillStyle = `hsla(${hue + i * 4}, 80%, 72%, 0.55)`
+          ctx.beginPath()
+          ctx.arc(bx, by, size * 0.72, 0, Math.PI * 2)
+          ctx.fill()
+          ctx.strokeStyle = `hsla(${hue}, 70%, 70%, 0.35)`
+          ctx.beginPath()
+          ctx.moveTo(x, y)
+          ctx.lineTo(bx, by)
+          ctx.stroke()
+        }
+
+        if (fn === 'social' && i < count - 1) {
+          const na = ((i + 1) / count) * Math.PI * 2 + t * 0.12 + Math.sin((i + 1) * 2.7) * 0.3
+          const nx = cx + Math.cos(na) * rr
+          const ny = cy + Math.sin(na) * rr
+          ctx.strokeStyle = `hsla(${hue + 20}, 70%, 70%, ${0.22 + p.symbiosis * 0.3})`
+          ctx.beginPath()
+          ctx.moveTo(x, y)
+          ctx.lineTo(nx, ny)
+          ctx.stroke()
+        }
+      }
+    }
+
     const draw = (): void => {
       const rect = element.getBoundingClientRect()
       const W = rect.width
       const H = rect.height
-      const { mapping: m, functionId: fn, organismId: org, conditionId: cond, impact: hp, playing: live } = refs.current
+      const { mapping: m, functionId: fn, organismId: org, conditionId: cond, impact: hp, playing: live, parameters: p } = refs.current
       const fnId = fn ?? 'social'
       const hue = (FN_HUE[fnId] + m.sound.baseHz) % 360
       const dark = fn === 'sleeping'
@@ -123,6 +244,18 @@ export function CreatureField({ mapping, playing, label, functionId, organismId,
 
       const common = { cx, cy, R, t, hue, fn: fnId, cond, m, hp, breath, jag }
 
+      // empathic heartbeat glow around the body
+      const heart = ctx.createRadialGradient(cx, cy, R * 0.85, cx, cy, R * (1.12 + breath * 0.06))
+      heart.addColorStop(0, 'rgba(0,0,0,0)')
+      heart.addColorStop(0.7, `hsla(${hue}, 80%, 60%, ${0.06 + m.space.luminosity * 0.1})`)
+      heart.addColorStop(1, 'rgba(0,0,0,0)')
+      ctx.fillStyle = heart
+      ctx.beginPath()
+      ctx.arc(cx, cy, R * (1.2 + breath * 0.06), 0, Math.PI * 2)
+      ctx.fill()
+
+      drawFilaments(common, p)
+
       if (org === 'embryo') drawEmbryo(ctx, common, blob)
       else if (org === 'mycelium') drawMycelium(ctx, common)
       else if (org === 'coral') drawCoral(ctx, common)
@@ -132,6 +265,8 @@ export function CreatureField({ mapping, playing, label, functionId, organismId,
       else if (org === 'river') drawRiver(ctx, common)
       else if (org === 'lichen') drawLichen(ctx, common)
       else drawBacterium(ctx, common)
+
+      drawCells(common, p)
 
       // habitat: an arm reaches toward the room the function lives in
       const zone = FUNCTION_ZONE[fnId]

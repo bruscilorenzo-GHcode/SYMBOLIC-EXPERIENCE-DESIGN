@@ -353,6 +353,7 @@ export function CreatureView() {
             organismId={organismId}
             conditionId={evolving ? evolution.condition : null}
             impact={impact}
+            parameters={conditioned}
             label={t('Campo dell’organismo', 'Organism field')}
           />
           <p className="cr-form">
