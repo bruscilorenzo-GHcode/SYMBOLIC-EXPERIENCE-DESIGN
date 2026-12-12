@@ -78,6 +78,11 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
 
 export function HabitatSpace3D({ mapping, correlation, impact, functionId, conditionId, layoutId, gardenId, playing, lang }: SpaceProps) {
   const [preset, setPreset] = useState<Preset>('outside')
+  const cancelRig = useRef(false)
+  const changePreset = (next: Preset): void => {
+    cancelRig.current = false
+    setPreset(next)
+  }
   const t = (it: string, en: string): string => (lang === 'it' ? it : en)
   const layout = HABITAT_LAYOUTS.find((item) => item.id === layoutId) ?? HABITAT_LAYOUTS[0]!
   const garden = GARDEN_REFERENCES.find((item) => item.id === gardenId) ?? GARDEN_REFERENCES[0]!
@@ -106,8 +111,18 @@ export function HabitatSpace3D({ mapping, correlation, impact, functionId, condi
           conditionId={conditionId}
           gardenId={gardenId}
         />
-        <CameraRig preset={preset} />
-        <OrbitControls makeDefault enablePan={false} minDistance={2.5} maxDistance={28} maxPolarAngle={Math.PI / 2.05} />
+        <OrbitControls
+          makeDefault
+          enablePan
+          enableDamping={false}
+          minDistance={1.2}
+          maxDistance={30}
+          maxPolarAngle={Math.PI / 2.02}
+          onStart={() => {
+            cancelRig.current = true
+          }}
+        />
+        <CameraRig preset={preset} cancel={cancelRig} />
       </Canvas>
 
       <div className="hsp3d-hud">
@@ -131,14 +146,14 @@ export function HabitatSpace3D({ mapping, correlation, impact, functionId, condi
 
       <div className="hsp3d-presets" role="group" aria-label={t('Viste', 'Views')}>
         {(['outside', 'inside', 'focus'] as const).map((id) => (
-          <button key={id} type="button" className={preset === id ? 'is-active' : ''} onClick={() => setPreset(id)}>
+          <button key={id} type="button" className={preset === id ? 'is-active' : ''} onClick={() => changePreset(id)}>
             {id === 'outside' ? t('Esterno', 'Outside') : id === 'inside' ? t('Dentro', 'Inside') : t('Focus', 'Focus')}
           </button>
         ))}
       </div>
 
       <p className="hsp3d-hint">
-        {t('Trascina per orbitare · rotella per zoom · doppio click sull’Habitat per aprire, ESC per chiudere', 'Drag to orbit · wheel to zoom · double-click the Habitat to open, ESC to close')}
+        {t('Trascina per esplorare · rotella/pinch per zoom · il punto di vista resta dove lo lasci · ESC per chiudere', 'Drag to explore · wheel/pinch to zoom · the view stays where you leave it · ESC to close')}
       </p>
       <div className="hsp3d-scan" aria-hidden="true" />
     </div>
@@ -169,16 +184,15 @@ function Space({
     pulse.current += delta * (bpm / 60)
     const p = (Math.sin(pulse.current * Math.PI * 2) + 1) / 2
     if (house.current) {
-      const condScale = conditionId === 'overwhelming' ? 1.06 : conditionId === 'crisis' ? 0.97 : 1
-      const target = condScale + p * 0.015
-      house.current.scale.lerp(new THREE.Vector3(target, target, target), 0.08)
+      const condScale = conditionId === 'overwhelming' ? 1.05 : conditionId === 'crisis' ? 0.985 : 1
+      const target = condScale + p * 0.006
+      house.current.scale.lerp(new THREE.Vector3(target, target, target), 0.06)
+      // A very small lateral sway in crisis only: never a real shake.
       if (conditionId === 'crisis') {
         shake.current += delta
-        house.current.position.x = Math.sin(shake.current * 40) * 0.03
-        house.current.position.z = Math.cos(shake.current * 37) * 0.03
+        house.current.position.x = Math.sin(shake.current * 14) * 0.01
       } else {
-        house.current.position.x *= 0.9
-        house.current.position.z *= 0.9
+        house.current.position.x *= 0.92
       }
     }
   })
@@ -402,19 +416,37 @@ const PRESETS: Record<Preset, { position: [number, number, number]; target: [num
   focus: { position: [2.7, 1.5, -2.4], target: [0, 1, 0] },
 }
 
-function CameraRig({ preset }: { preset: Preset }) {
+function CameraRig({ preset, cancel }: { preset: Preset; cancel: React.MutableRefObject<boolean> }) {
   const camera = useThree((state) => state.camera)
   const controls = useThree((state) => state.controls) as
     | { target: THREE.Vector3; update: () => void }
     | null
   const goalPosition = useMemo(() => new THREE.Vector3(...PRESETS[preset].position), [preset])
   const goalTarget = useMemo(() => new THREE.Vector3(...PRESETS[preset].target), [preset])
-  useFrame((_, delta) => {
-    const alpha = 1 - Math.exp(-delta / 0.5)
+  const flying = useRef(true)
+  const lastWrite = useRef(0)
+
+  // A preset flies into place once; after that the camera belongs to the user.
+  useEffect(() => {
+    flying.current = true
+  }, [preset])
+
+  useFrame((state, delta) => {
+    if (state.clock.elapsedTime - lastWrite.current > 0.4) {
+      lastWrite.current = state.clock.elapsedTime
+      document.documentElement.dataset.hsp3dCam = `${camera.position.x.toFixed(2)},${camera.position.y.toFixed(2)},${camera.position.z.toFixed(2)}`
+    }
+    if (!flying.current || cancel.current) return
+    const alpha = 1 - Math.exp(-delta / 0.35)
     camera.position.lerp(goalPosition, alpha)
     if (controls) {
       controls.target.lerp(goalTarget, alpha)
       controls.update()
+      if (camera.position.distanceTo(goalPosition) < 0.08 && controls.target.distanceTo(goalTarget) < 0.08) {
+        flying.current = false
+      }
+    } else if (camera.position.distanceTo(goalPosition) < 0.08) {
+      flying.current = false
     }
   })
   return null
