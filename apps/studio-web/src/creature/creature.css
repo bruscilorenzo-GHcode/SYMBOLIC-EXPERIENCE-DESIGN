@@ -826,3 +826,182 @@ body.cr-scroll #root {
   height: auto;
   min-height: 100dvh;
 }
+
+/* 90s gaming 3D view of the habitable space */
+.cr-ambit-visual {
+  position: relative;
+  min-height: 0;
+  cursor: zoom-in;
+}
+
+.cr-ambit-visual .cr-ambit-canvas {
+  height: 430px;
+}
+
+.cr-ambit-dbl {
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+  font: 400 8px/1 'IBM Plex Mono', ui-monospace, monospace;
+  color: rgba(233, 236, 239, 0.55);
+  pointer-events: none;
+}
+
+.cr-ambit-3d {
+  border: 1px solid #f0b98a;
+  background: transparent;
+  color: #f0b98a;
+  padding: 4px 7px;
+  font: 500 8px/1 'IBM Plex Mono', ui-monospace, monospace;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+body.cr-space-open {
+  overflow: hidden;
+}
+
+.cr-space-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: #0a0616;
+}
+
+.cr-space-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 3;
+  width: 34px;
+  height: 34px;
+  border: 1px solid #ff2d95;
+  background: rgba(18, 10, 42, 0.7);
+  color: #ff2d95;
+  font: 700 12px/1 'IBM Plex Mono', ui-monospace, monospace;
+  cursor: pointer;
+}
+
+.hsp3d {
+  position: absolute;
+  inset: 0;
+}
+
+.hsp3d canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.hsp3d-hud {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 2;
+  width: 300px;
+  padding: 10px 12px;
+  border: 1px solid #ff2d95;
+  background: rgba(12, 6, 26, 0.62);
+  box-shadow: 4px 4px 0 rgba(255, 45, 149, 0.35);
+  font: 400 9px/1.3 'IBM Plex Mono', ui-monospace, monospace;
+  color: #f4f0ff;
+}
+
+.hsp3d-title {
+  margin: 0 0 3px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #ffe14d;
+}
+
+.hsp3d-sub {
+  margin: 0 0 8px;
+  color: #7dfcff;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.hsp3d-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.hsp3d-bars li {
+  display: grid;
+  grid-template-columns: 84px 1fr 26px;
+  gap: 6px;
+  align-items: center;
+}
+
+.hsp3d-bars i {
+  height: 5px;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.hsp3d-bars i b {
+  display: block;
+  height: 100%;
+}
+
+.hsp3d-bars em {
+  font-style: normal;
+  text-align: right;
+  color: #39ff88;
+}
+
+.hsp3d-small {
+  margin: 0;
+  color: #39ff88;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.hsp3d-presets {
+  position: absolute;
+  left: 16px;
+  bottom: 42px;
+  z-index: 2;
+  display: flex;
+  gap: 6px;
+}
+
+.hsp3d-presets button {
+  padding: 6px 9px;
+  border: 1px solid #18e0ff;
+  background: rgba(12, 6, 26, 0.62);
+  color: #18e0ff;
+  font: 700 8px/1 'IBM Plex Mono', ui-monospace, monospace;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.hsp3d-presets button.is-active {
+  background: #18e0ff;
+  color: #120a2a;
+}
+
+.hsp3d-hint {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 14px;
+  z-index: 2;
+  margin: 0;
+  font: 400 8px/1.4 'IBM Plex Mono', ui-monospace, monospace;
+  color: rgba(244, 240, 255, 0.55);
+}
+
+.hsp3d-scan {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.18) 0 1px, transparent 1px 3px);
+  mix-blend-mode: multiply;
+}

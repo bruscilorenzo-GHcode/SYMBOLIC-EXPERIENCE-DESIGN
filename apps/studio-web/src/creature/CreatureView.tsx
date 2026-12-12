@@ -38,6 +38,7 @@ import { CreatureAudition } from './creatureAudition'
 import { CityMobilityField } from './CityMobilityField'
 import { HabitatOverlay } from './HabitatOverlay'
 import { HabitatMorphCanvas } from './HabitatMorphCanvas'
+import { HabitatSpaceOverlay } from './HabitatSpace3D'
 import './creature.css'
 
 const SPACE_LABELS: Record<string, { it: string; en: string }> = {
@@ -87,6 +88,7 @@ export function CreatureView() {
   const [evolving, setEvolving] = useState(false)
   const [segmentSeconds, setSegmentSeconds] = useState(30)
   const [elapsed, setElapsed] = useState(0)
+  const [spaceOpen, setSpaceOpen] = useState(false)
   const audition = useRef<CreatureAudition | null>(null)
 
   const organism = organismById(organismId)
@@ -488,21 +490,25 @@ export function CreatureView() {
               ? `${pick(bestLayout.label)} × ${pick(bestGarden.label)} · ${t('morphing', 'morphing')} ${Math.round(habitatMorph * 100)}%`
               : `${pick(organism.cityRole)} · ${t('cluster', 'clusters')} ${mapping.sound.clusterRate.toFixed(1)}/s × ${mapping.sound.clusterSize} · ${t('stab', 'stab')} ${pct(mapping.sound.stab)}`}
           </span>
+          <button type="button" className="cr-ambit-3d" onClick={() => setSpaceOpen(true)}>3D ⛶</button>
         </div>
         <div className="cr-ambit-body">
           {panel === 'habitat' ? (
             <>
-              <HabitatMorphCanvas
-                mapping={mapping}
-                correlation={correlation}
-                layoutId={bestLayout.id}
-                gardenId={bestGarden.id}
-                organismId={organismId}
-                functionId={functionId}
-                impact={impact}
-                morph={habitatMorph}
-                playing={playing}
-              />
+              <div className="cr-ambit-visual" onDoubleClick={() => setSpaceOpen(true)} title={t('Doppio click: vista 3D', 'Double-click: 3D view')}>
+                <HabitatMorphCanvas
+                  mapping={mapping}
+                  correlation={correlation}
+                  layoutId={bestLayout.id}
+                  gardenId={bestGarden.id}
+                  organismId={organismId}
+                  functionId={functionId}
+                  impact={impact}
+                  morph={habitatMorph}
+                  playing={playing}
+                />
+                <span className="cr-ambit-dbl">{t('Doppio click: vista 3D dello spazio abitabile', 'Double-click: 3D view of the habitable space')}</span>
+              </div>
               <aside className="cr-ambit-side">
                 <ul className="cr-ambit-zones">
                   {HUMAN_FUNCTION_ZONES.map((zone) => (
@@ -536,6 +542,22 @@ export function CreatureView() {
           )}
         </div>
       </section>
+      {spaceOpen ? (
+        <HabitatSpaceOverlay
+          mapping={mapping}
+          correlation={correlation}
+          impact={impact}
+          parameters={conditioned}
+          functionId={functionId}
+          conditionId={evolving ? evolution.condition : null}
+          organismId={organismId}
+          layoutId={bestLayout.id}
+          gardenId={bestGarden.id}
+          playing={playing}
+          lang={lang}
+          onClose={() => setSpaceOpen(false)}
+        />
+      ) : null}
       <footer className="sys-credit">
         °Space as a living creature° — {t('concept e design DNA', 'concept and design DNA')} <strong>Lorenzo Brusci</strong> · SED
       </footer>
