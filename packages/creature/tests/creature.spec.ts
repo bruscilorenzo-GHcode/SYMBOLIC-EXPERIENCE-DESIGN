@@ -7,7 +7,10 @@ import {
   CONDITION_SEQUENCE,
   applyCondition,
   FUNCTION_TEMPO_RANGES,
+  GARDEN_REFERENCES,
+  HABITAT_LAYOUTS,
   cityMobility,
+  habitatCorrelation,
   conditionEdm,
   conditionEnvelope,
   creatureMapping,
@@ -330,5 +333,44 @@ describe('living functions drive the music', () => {
       const harmonic = mapping.sound.tuningCents.filter((cents) => cents !== 0 && cents % 100 === 0)
       expect(harmonic).toHaveLength(0)
     }
+  })
+})
+
+describe('habitat correlation', () => {
+  it('scores every Le Corbusier layout and Clément garden in 0..1', () => {
+    const mapping = creatureMapping(base)
+    const impact = habitatImpact(base, mapping)
+    const correlation = habitatCorrelation(base, mapping, impact)
+    for (const value of Object.values(correlation.layouts)) {
+      expect(value).toBeGreaterThanOrEqual(0)
+      expect(value).toBeLessThanOrEqual(1)
+    }
+    for (const value of Object.values(correlation.gardens)) {
+      expect(value).toBeGreaterThanOrEqual(0)
+      expect(value).toBeLessThanOrEqual(1)
+    }
+    expect(correlation.morph).toBeGreaterThanOrEqual(0)
+    expect(correlation.morph).toBeLessThanOrEqual(1)
+  })
+
+  it('is deterministic and references both authors', () => {
+    const mapping = creatureMapping(base)
+    const impact = habitatImpact(base, mapping)
+    expect(habitatCorrelation(base, mapping, impact)).toEqual(habitatCorrelation(base, mapping, impact))
+    expect(HABITAT_LAYOUTS.map((layout) => layout.id)).toEqual(['unite', 'villa', 'roof', 'modulor'])
+    expect(GARDEN_REFERENCES.map((garden) => garden.id)).toEqual(['mouvement', 'tiers', 'planetaire'])
+    expect(HABITAT_LAYOUTS.every((layout) => layout.author.it.includes('Le Corbusier'))).toBe(true)
+    expect(GARDEN_REFERENCES.every((garden) => garden.author.it.includes('Gilles Clément'))).toBe(true)
+  })
+
+  it('shifts the correlation with the living function', () => {
+    const sleeping = applyLivingFunction(base, 'sleeping', 1)
+    const eating = applyLivingFunction(base, 'eating', 1)
+    const sleepImpact = habitatImpact(sleeping, creatureMapping(sleeping))
+    const eatImpact = habitatImpact(eating, creatureMapping(eating))
+    const a = habitatCorrelation(sleeping, creatureMapping(sleeping), sleepImpact)
+    const b = habitatCorrelation(eating, creatureMapping(eating), eatImpact)
+    expect(a.layouts.unite).not.toBe(b.layouts.unite)
+    expect(a.morph).toBeGreaterThanOrEqual(0)
   })
 })

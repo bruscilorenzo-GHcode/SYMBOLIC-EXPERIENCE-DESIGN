@@ -844,3 +844,118 @@ export function evolutionAt(elapsedSeconds: number, segmentSeconds: number): Evo
     cycle,
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Habitat correlation: Le Corbusier layouts × Clément gardens         */
+/* ------------------------------------------------------------------ */
+
+export type LayoutId = 'unite' | 'villa' | 'roof' | 'modulor'
+export type GardenId = 'mouvement' | 'tiers' | 'planetaire'
+
+export interface HabitatLayoutSpec {
+  id: LayoutId
+  label: Bi
+  author: Bi
+  /** Le Corbusier reference used by the drawing. */
+  reference: Bi
+  /** Modulor-based proportions (unit height 1 = 2.26 m). */
+  proportions: { width: number; depth: number; grid: number }
+  summary: Bi
+}
+
+export const HABITAT_LAYOUTS: HabitatLayoutSpec[] = [
+  {
+    id: 'unite',
+    label: { it: 'Unité d’Habitation', en: 'Unité d’Habitation' },
+    author: { it: 'Le Corbusier, 1952', en: 'Le Corbusier, 1952' },
+    reference: { it: 'Unità di abitazione: cella duplex, sole, servizi collettivi.', en: 'Housing unit: duplex cell, sun, collective services.' },
+    proportions: { width: 3.66, depth: 2.26, grid: 0.76 },
+    summary: { it: 'Comfort e privacy della cella incontrano il corpo.', en: 'The comfort and privacy of the cell meet the body.' },
+  },
+  {
+    id: 'villa',
+    label: { it: 'Pianta libera / pilotis', en: 'Free plan / pilotis' },
+    author: { it: 'Le Corbusier, 1927–29', en: 'Le Corbusier, 1927–29' },
+    reference: { it: 'Cinque punti: pilotis, pianta libera, facciata libera, finestra a nastro, tetto-giardino.', en: 'Five points: pilotis, free plan, free façade, ribbon windows, roof garden.' },
+    proportions: { width: 4.8, depth: 3.2, grid: 1.13 },
+    summary: { it: 'Apertura e membrana: il corpo attraversa lo spazio libero.', en: 'Aperture and membrane: the body crosses the free space.' },
+  },
+  {
+    id: 'roof',
+    label: { it: 'Tetto-giardino', en: 'Roof garden' },
+    author: { it: 'Le Corbusier, 1923', en: 'Le Corbusier, 1923' },
+    reference: { it: 'Il tetto come giardino e stanza all’aperto.', en: 'The roof as garden and outdoor room.' },
+    proportions: { width: 5.6, depth: 2.26, grid: 1.13 },
+    summary: { it: 'Crescita e luce: l’esterno entra nell’abitare.', en: 'Growth and light: the outside enters the dwelling.' },
+  },
+  {
+    id: 'modulor',
+    label: { it: 'Modulor', en: 'Modulor' },
+    author: { it: 'Le Corbusier, 1948', en: 'Le Corbusier, 1948' },
+    reference: { it: 'Griglia di proporzioni umane: 1,83 m, 2,26 m, sezione aurea.', en: 'Grid of human proportions: 1.83 m, 2.26 m, golden section.' },
+    proportions: { width: 2.26, depth: 1.83, grid: 0.38 },
+    summary: { it: 'Densità e tessuto: il corpo diventa misura.', en: 'Density and tissue: the body becomes measure.' },
+  },
+]
+
+export interface GardenReferenceSpec {
+  id: GardenId
+  label: Bi
+  author: Bi
+  summary: Bi
+}
+
+export const GARDEN_REFERENCES: GardenReferenceSpec[] = [
+  {
+    id: 'mouvement',
+    label: { it: 'Giardino in movimento', en: 'Garden in movement' },
+    author: { it: 'Gilles Clément', en: 'Gilles Clément' },
+    summary: { it: 'Il giardino non è una forma: è ciò che cresce mentre lo guardi.', en: 'The garden is not a form: it is what grows while you watch.' },
+  },
+  {
+    id: 'tiers',
+    label: { it: 'Terzo paesaggio', en: 'Third landscape' },
+    author: { it: 'Gilles Clément', en: 'Gilles Clément' },
+    summary: { it: 'I margini non coltivati: rifugio della diversità.', en: 'Uncultivated edges: refuge of diversity.' },
+  },
+  {
+    id: 'planetaire',
+    label: { it: 'Giardino planetario', en: 'Planetary garden' },
+    author: { it: 'Gilles Clément', en: 'Gilles Clément' },
+    summary: { it: 'Il pianeta come giardino: ogni specie negozia il suo posto.', en: 'The planet as garden: every species negotiates its place.' },
+  },
+]
+
+export interface HabitatCorrelation {
+  layouts: Record<LayoutId, number>
+  gardens: Record<GardenId, number>
+  /** How far the creature can morph into the active layout, 0..1. */
+  morph: number
+}
+
+/**
+ * Deterministic correlation between the creature and the architectural
+ * layouts / garden references. Higher = the organism presses on that spatial
+ * condition more naturally.
+ */
+export function habitatCorrelation(
+  parameters: CreatureParameters,
+  mapping: CreatureMapping,
+  impact: HabitatImpact,
+): HabitatCorrelation {
+  const p = parameters
+  const sp = mapping.space
+  const layouts: Record<LayoutId, number> = {
+    unite: round(clamp01(impact.comfort * 0.4 + impact.privacy * 0.3 + impact.energy * 0.3)),
+    villa: round(clamp01(sp.aperture * 0.4 + sp.immersion * 0.3 + sp.luminosity * 0.3)),
+    roof: round(clamp01(sp.growthRate * 0.4 + sp.luminosity * 0.3 + p.regeneration * 0.3)),
+    modulor: round(clamp01(sp.density * 0.35 + p.tissue * 0.35 + (1 - Math.abs(p.pulse - 0.5) * 2) * 0.3)),
+  }
+  const gardens: Record<GardenId, number> = {
+    mouvement: round(clamp01(sp.growthRate * 0.4 + p.irritability * 0.3 + p.regeneration * 0.3)),
+    tiers: round(clamp01((1 - p.metabolism) * 0.3 + p.membrane * 0.4 + p.symbiosis * 0.3)),
+    planetaire: round(clamp01(p.symbiosis * 0.4 + sp.luminosity * 0.3 + sp.immersion * 0.3)),
+  }
+  const morph = round(clamp01((layouts.unite + layouts.villa + layouts.roof + layouts.modulor) / 4 * 0.6 + (gardens.mouvement + gardens.tiers + gardens.planetaire) / 3 * 0.4))
+  return { layouts, gardens, morph }
+}

@@ -90,6 +90,14 @@ export function SiteView() {
           <button type="button" className="site-nav-place site-nav-place--healing" onClick={openHealing}>{copy.nav.healing}</button>
           <button type="button" className="site-nav-place site-nav-place--metaplace" onClick={() => setAppView('metaplace')}>{copy.nav.metaplace}</button>
           <button type="button" className="site-nav-place site-nav-place--creature" onClick={() => setAppView('creature')}>{copy.nav.creature}</button>
+          <a
+            className="site-nav-place site-nav-place--correlation"
+            href={`${lang === 'en' ? '/en' : ''}/correlation`}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {copy.nav.correlation} ↗
+          </a>
           <a href="#studio">{copy.nav.studio}</a>
         </nav>
         <div className="site-header-actions">

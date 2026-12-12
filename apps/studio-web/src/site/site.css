@@ -2367,3 +2367,11 @@
 .site-header-cta {
   white-space: nowrap;
 }
+
+.site-nav .site-nav-place--correlation::before {
+  border: 1px solid #111;
+  background:
+    linear-gradient(90deg, transparent 42%, #111 42% 58%, transparent 58%),
+    linear-gradient(0deg, transparent 42%, #111 42% 58%, transparent 58%),
+    #f0b98a;
+}
