@@ -28,3 +28,13 @@ come luogo nella SystemBar.
 
 `habitatCorrelation(parameters, mapping, impact)` in `packages/creature` è puro e testato:
 stessi parametri → stesse correlazioni. Nessun dato reale viene misurato; tutto è reversibile.
+
+## Dentro la finestra Living Creature
+
+La correlazione habitat è integrata **dentro** `/creature` come pannello centrale (tab
+“Habitat correlation”, predefinito), insieme a “Human functions” e “Città / mobilità”.
+È sincronizzata in tempo reale con i parametri della creatura, la funzione vitale, la
+condizione metaforica e il soundscape: layout e giardino sono scelti automaticamente come i
+più correlati, il morphing creatura ↔ spazio avanza al ritmo del tempo (BPM) e il canvas
+respira con lo stesso respiro della stanza. La lettura mostra `layout × giardino · morphing %`.
+La route `/correlation` resta disponibile come versione a tutto schermo.

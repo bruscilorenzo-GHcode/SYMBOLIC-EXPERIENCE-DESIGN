@@ -677,3 +677,7 @@
   color: #a9e2d6;
   font-weight: 500;
 }
+
+.cr-mobility--corr {
+  grid-template-columns: repeat(2, 1fr);
+}

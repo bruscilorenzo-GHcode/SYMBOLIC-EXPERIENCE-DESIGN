@@ -6,6 +6,8 @@ import {
   CREATURE_PARAMETERS,
   CROSS_ONTOLOGY,
   FUNCTION_TEMPO_RANGES,
+  GARDEN_REFERENCES,
+  HABITAT_LAYOUTS,
   LIVING_FUNCTIONS,
   applyCondition,
   conditionById,
@@ -17,6 +19,7 @@ import {
   edmObjectives,
   EDM_HINTS,
   EDM_TARGETS,
+  habitatCorrelation,
   habitatImpact,
   HUMAN_FUNCTION_ZONES,
   livingFunctionById,
@@ -34,6 +37,7 @@ import { CreatureField } from './CreatureField'
 import { CreatureAudition } from './creatureAudition'
 import { CityMobilityField } from './CityMobilityField'
 import { HabitatOverlay } from './HabitatOverlay'
+import { HabitatMorphCanvas } from './HabitatMorphCanvas'
 import './creature.css'
 
 const SPACE_LABELS: Record<string, { it: string; en: string }> = {
@@ -79,7 +83,7 @@ export function CreatureView() {
   const [functionIntensity, setFunctionIntensity] = useState(1)
   const [autoCycle, setAutoCycle] = useState(false)
   const [edm, setEdm] = useState(0.6)
-  const [panel, setPanel] = useState<'habitat' | 'city'>('habitat')
+  const [panel, setPanel] = useState<'correlation' | 'habitat' | 'city'>('correlation')
   const [evolving, setEvolving] = useState(false)
   const [segmentSeconds, setSegmentSeconds] = useState(30)
   const [elapsed, setElapsed] = useState(0)
@@ -103,6 +107,15 @@ export function CreatureView() {
   )
   const mobility = useMemo(() => cityMobility(mapping, functionId), [mapping, functionId])
   const impact = useMemo(() => habitatImpact(conditioned, mapping), [conditioned, mapping])
+  const correlation = useMemo(() => habitatCorrelation(conditioned, mapping, impact), [conditioned, mapping, impact])
+  const bestLayout = useMemo(
+    () => HABITAT_LAYOUTS.reduce((best, item) => (correlation.layouts[item.id] > correlation.layouts[best.id] ? item : best), HABITAT_LAYOUTS[0]!),
+    [correlation],
+  )
+  const bestGarden = useMemo(
+    () => GARDEN_REFERENCES.reduce((best, item) => (correlation.gardens[item.id] > correlation.gardens[best.id] ? item : best), GARDEN_REFERENCES[0]!),
+    [correlation],
+  )
   const objectives = useMemo(() => edmObjectives(mapping), [mapping])
   const weakest = weakestObjective(objectives)
   const livingFunction = livingFunctionById(functionId)
@@ -129,6 +142,16 @@ export function CreatureView() {
     }, 70)
     return () => window.clearInterval(timer)
   }, [functionId])
+
+  // Habitat morphing follows the tempo: the plan breathes with the soundscape.
+  const [morphPhase, setMorphPhase] = useState(0)
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setMorphPhase((value) => value + (mapping.sound.tempoBpm / 60) * 0.05)
+    }, 120)
+    return () => window.clearInterval(timer)
+  }, [mapping.sound.tempoBpm])
+  const habitatMorph = (Math.sin(morphPhase) + 1) / 2
 
   // Automatic evolution: the four metaphorical conditions unfold over time.
   useEffect(() => {
@@ -332,16 +355,50 @@ export function CreatureView() {
           <div className="cr-city">
             <div className="cr-city-head">
               <div className="cr-tabs" role="group" aria-label={t('Caso applicativo', 'Use case')}>
+                <button type="button" aria-pressed={panel === 'correlation'} className={panel === 'correlation' ? 'is-active' : ''} onClick={() => setPanel('correlation')}>
+                  {t('Correlazione habitat', 'Habitat correlation')}
+                </button>
                 <button type="button" aria-pressed={panel === 'habitat'} className={panel === 'habitat' ? 'is-active' : ''} onClick={() => setPanel('habitat')}>
-                  {t('Habitat / funzioni umane', 'Habitat / human functions')}
+                  {t('Funzioni umane', 'Human functions')}
                 </button>
                 <button type="button" aria-pressed={panel === 'city'} className={panel === 'city' ? 'is-active' : ''} onClick={() => setPanel('city')}>
                   {t('Città / mobilità', 'City / mobility')}
                 </button>
               </div>
-              <span>{panel === 'habitat' ? t('La creatura preme sui quattro layout delle funzioni di base.', 'The creature presses on the four layouts of the basic functions.') : pick(organism.cityRole)}</span>
+              <span>
+                {panel === 'correlation'
+                  ? `${pick(bestLayout.label)} · ${pick(bestGarden.label)} — ${t('Le Corbusier × Clément, in sincronia con i parametri', 'Le Corbusier × Clément, in sync with the parameters')}`
+                  : panel === 'habitat'
+                    ? t('La creatura preme sui quattro layout delle funzioni di base.', 'The creature presses on the four layouts of the basic functions.')
+                    : pick(organism.cityRole)}
+              </span>
             </div>
-            {panel === 'habitat' ? (
+            {panel === 'correlation' ? (
+              <>
+                <HabitatMorphCanvas
+                  mapping={mapping}
+                  correlation={correlation}
+                  layoutId={bestLayout.id}
+                  gardenId={bestGarden.id}
+                  organismId={organismId}
+                  functionId={functionId}
+                  morph={habitatMorph}
+                  playing={playing}
+                />
+                <ul className="cr-mobility cr-mobility--corr">
+                  {HABITAT_LAYOUTS.map((item) => (
+                    <li key={item.id} className={bestLayout.id === item.id ? 'is-active' : ''}>
+                      <span>{pick(item.label)}</span><b>{pct(correlation.layouts[item.id])}</b>
+                    </li>
+                  ))}
+                  {GARDEN_REFERENCES.map((item) => (
+                    <li key={item.id} className={bestGarden.id === item.id ? 'is-active' : ''}>
+                      <span>{pick(item.label)}</span><b>{pct(correlation.gardens[item.id])}</b>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : panel === 'habitat' ? (
               <>
                 <HabitatOverlay parameters={morphed} mapping={mapping} impact={impact} functionId={functionId} lang={lang} />
                 <ul className="cr-mobility">
@@ -428,6 +485,10 @@ export function CreatureView() {
             ))}
           </ul>
 
+          <p className="cr-eyebrow">{t('Habitat in sincronia', 'Habitat in sync')}</p>
+          <p className="cr-function-now">
+            <b>{pick(bestLayout.label)}</b> × <b>{pick(bestGarden.label)}</b> · {t('morphing', 'morphing')} {Math.round(habitatMorph * 100)}%
+          </p>
           <p className="cr-eyebrow">{t('Obiettivi EDM (dataficazione)', 'EDM objectives (datafication)')}</p>
           <ul className="cr-objectives">
             {(Object.keys(EDM_TARGETS) as Array<keyof typeof EDM_TARGETS>).map((id) => (
