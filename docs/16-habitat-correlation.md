@@ -56,3 +56,15 @@ reale; lo scenario entra nella stessa catena parametri → spazio → suono.
   car, scooter), pedoni e **l'umano al centro del traffico** con il suo angolo di attenzione.
   Doppio click sulla mappa o sulla banda apre la **vista 3D della strada** (90s gaming), con
   preset Umano/Mappa/Traffico; la vista habitat e la vista strada si alternano nell'overlay.
+
+## Gesti disruptive in performance
+
+Nella vista 3D dell'habitat gli organi sono **interattivi**: un click su Nutrizione, Riposo,
+Rigenerazione o Alleanza genera un **evento disruptive**.
+
+- Perturba l'organismo per ~2 secondi (irritabilità, polso, membrana e crescita su;
+  rigenerazione giù) e l'intensità decade nel tempo: click ripetuti creano gesti sovrapposti.
+- Il suono risponde subito con una raffica di **stab microtonali** e un colpo di rumore;
+  il flusso del soundscape si altera espressivamente insieme ai visuali (jitter, flash, HUD).
+- Il log nel HUD mostra gli eventi (`DISRUPT · Alleanza`, …); è un gesto di performance,
+  reversibile e non distruttivo, pensato per alterare il flusso in tempo reale.

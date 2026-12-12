@@ -8,8 +8,10 @@ import {
   FUNCTION_TEMPO_RANGES,
   GARDEN_REFERENCES,
   HABITAT_LAYOUTS,
+  HABITAT_ORGANS,
   LIVING_FUNCTIONS,
   applyCondition,
+  applyDisruption,
   conditionById,
   conditionEdm,
   creatureComplexity,
@@ -30,6 +32,7 @@ import {
   type CreatureParameterId,
   type CreatureParameters,
   type ConditionId,
+  type HumanFunctionZone,
   type LivingFunctionId,
   type OrganismId,
 } from '@aura-spec/creature'
@@ -91,6 +94,8 @@ export function CreatureView() {
   const [segmentSeconds, setSegmentSeconds] = useState(30)
   const [elapsed, setElapsed] = useState(0)
   const [spaceOpen, setSpaceOpen] = useState(false)
+  const [disruptLevel, setDisruptLevel] = useState(0)
+  const [lastDisrupt, setLastDisrupt] = useState<{ zone: HumanFunctionZone; id: number } | null>(null)
   const audition = useRef<CreatureAudition | null>(null)
 
   const organism = organismById(organismId)
@@ -106,12 +111,13 @@ export function CreatureView() {
   )
   const edmTendency = evolving ? conditionEdm(evolution.condition, evolution.phase) : edm
   const scenario = panel === 'city' ? 'mobility' : 'habitat'
+  const performing = useMemo(() => applyDisruption(conditioned, disruptLevel), [conditioned, disruptLevel])
   const mapping = useMemo(
-    () => creatureMapping(conditioned, { edmTendency, functionId, scenario }),
-    [conditioned, edmTendency, functionId, scenario],
+    () => creatureMapping(performing, { edmTendency, functionId, scenario }),
+    [performing, edmTendency, functionId, scenario],
   )
   const mobility = useMemo(() => cityMobility(mapping, functionId), [mapping, functionId])
-  const impact = useMemo(() => habitatImpact(conditioned, mapping), [conditioned, mapping])
+  const impact = useMemo(() => habitatImpact(performing, mapping), [performing, mapping])
   const correlation = useMemo(() => habitatCorrelation(conditioned, mapping, impact), [conditioned, mapping, impact])
   const bestLayout = useMemo(
     () => HABITAT_LAYOUTS.reduce((best, item) => (correlation.layouts[item.id] > correlation.layouts[best.id] ? item : best), HABITAT_LAYOUTS[0]!),
@@ -121,8 +127,8 @@ export function CreatureView() {
     () => GARDEN_REFERENCES.reduce((best, item) => (correlation.gardens[item.id] > correlation.gardens[best.id] ? item : best), GARDEN_REFERENCES[0]!),
     [correlation],
   )
-  const palette = useMemo(() => creaturePalette(conditioned, mapping, functionId), [conditioned, mapping, functionId])
-  const complexity = useMemo(() => creatureComplexity(conditioned, mapping), [conditioned, mapping])
+  const palette = useMemo(() => creaturePalette(performing, mapping, functionId), [performing, mapping, functionId])
+  const complexity = useMemo(() => creatureComplexity(performing, mapping), [performing, mapping])
   const objectives = useMemo(() => edmObjectives(mapping), [mapping])
   const weakest = weakestObjective(objectives)
   const livingFunction = livingFunctionById(functionId)
@@ -130,6 +136,20 @@ export function CreatureView() {
   const pick = (value: { it: string; en: string }): string => (lang === 'it' ? value.it : value.en)
 
   useEffect(() => () => audition.current?.stop(), [])
+
+  // A disruptive gesture decays over ~2 s; repeated clicks layer.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setDisruptLevel((value) => (value > 0 ? Math.max(0, value - 0.05) : 0))
+    }, 120)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  const triggerDisrupt = (zone: HumanFunctionZone): void => {
+    setDisruptLevel(1)
+    setLastDisrupt({ zone, id: Date.now() })
+    audition.current?.disrupt(1)
+  }
 
   // The app shell locks body scrolling; this window is taller than the
   // viewport (creature stage + habitat band), so allow the page to scroll.
@@ -359,7 +379,7 @@ export function CreatureView() {
             organismId={organismId}
             conditionId={evolving ? evolution.condition : null}
             impact={impact}
-            parameters={conditioned}
+            parameters={performing}
             label={t('Campo dell’organismo', 'Organism field')}
           />
           <p className="cr-form">
@@ -512,6 +532,7 @@ export function CreatureView() {
                   playing={playing}
                   palette={palette}
                   complexity={complexity}
+                  parameters={performing}
                 />
                 <span className="cr-ambit-dbl">{t('Doppio click: vista 3D dello spazio abitabile', 'Double-click: 3D view of the habitable space')}</span>
               </div>
@@ -519,7 +540,7 @@ export function CreatureView() {
                 <ul className="cr-ambit-zones">
                   {HUMAN_FUNCTION_ZONES.map((zone) => (
                     <li key={zone.id} className={zone.functionId === functionId ? 'is-active' : ''}>
-                      <span>{pick(zone.label)}</span>
+                      <span>{pick(HABITAT_ORGANS[zone.id].metaphor)}</span>
                       <b>{pct(impact.zones[zone.id])}</b>
                     </li>
                   ))}
@@ -558,7 +579,7 @@ export function CreatureView() {
           mapping={mapping}
           correlation={correlation}
           impact={impact}
-          parameters={conditioned}
+          parameters={performing}
           functionId={functionId}
           conditionId={evolving ? evolution.condition : null}
           organismId={organismId}
@@ -568,6 +589,9 @@ export function CreatureView() {
           playing={playing}
           lang={lang}
           initialVariant={panel === 'city' ? 'street' : 'habitat'}
+          disruptLevel={disruptLevel}
+          lastDisrupt={lastDisrupt}
+          onDisrupt={triggerDisrupt}
           onClose={() => setSpaceOpen(false)}
         />
       ) : null}

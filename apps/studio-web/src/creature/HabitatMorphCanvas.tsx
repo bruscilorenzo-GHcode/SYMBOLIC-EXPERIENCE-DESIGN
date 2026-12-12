@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import type {
   CreatureMapping,
   CreaturePalette,
+  CreatureParameters,
   GardenId,
   HabitatCorrelation,
   HabitatImpact,
@@ -10,7 +11,7 @@ import type {
   LivingFunctionId,
   OrganismId,
 } from '@aura-spec/creature'
-import { HUMAN_FUNCTION_ZONES } from '@aura-spec/creature'
+import { HABITAT_ORGANS, HUMAN_FUNCTION_ZONES, habitatOrganForm } from '@aura-spec/creature'
 
 interface HabitatMorphCanvasProps {
   mapping: CreatureMapping
@@ -24,6 +25,7 @@ interface HabitatMorphCanvasProps {
   playing: boolean
   palette: CreaturePalette
   complexity: number
+  parameters: CreatureParameters
 }
 
 const FN_HUE: Record<LivingFunctionId, number> = {
@@ -87,7 +89,7 @@ export function HabitatMorphCanvas(props: HabitatMorphCanvasProps) {
       const rect = element.getBoundingClientRect()
       const W = rect.width
       const H = rect.height
-      const { mapping: m, correlation: corr, layoutId, gardenId, functionId, impact, morph, playing: live, palette, complexity } = refs.current
+      const { mapping: m, correlation: corr, layoutId, gardenId, functionId, impact, morph, playing: live, palette, complexity, organismId: org, parameters: params } = refs.current
       const hue = (FN_HUE[functionId] + m.sound.baseHz) % 360
       const t = Math.min(1, Math.max(0, morph))
       const breath = (Math.sin(time / Math.max(3, m.space.breathSeconds) * Math.PI * 2) + 1) / 2
@@ -161,7 +163,7 @@ export function HabitatMorphCanvas(props: HabitatMorphCanvasProps) {
         ctx.strokeRect(x + 3, y + 3, cellW - 6, cellH - 6)
         ctx.fillStyle = `rgba(233, 236, 239, ${0.35 + t * 0.5})`
         ctx.font = '8.5px "IBM Plex Mono", monospace'
-        ctx.fillText(zone.label.en.toUpperCase(), x + 8, y + 14)
+        ctx.fillText(HABITAT_ORGANS[zone.id].metaphor.en.toUpperCase(), x + 8, y + 14)
         ctx.fillStyle = palette.accents[1]!
         ctx.font = '600 13px "IBM Plex Mono", monospace'
         ctx.fillText(`${Math.round(vitality * 100)}%`, x + 8, y + 28)
@@ -172,75 +174,146 @@ export function HabitatMorphCanvas(props: HabitatMorphCanvasProps) {
         }
       }
 
-      // house walls with door openings and furniture, so the rooms read as a dwelling
-      ctx.save()
-      ctx.lineWidth = 2
+      // abstract, generative organs: the idea of kitchen/bed/care/social mediated by the creature
       for (const [zoneIndex, zone] of HUMAN_FUNCTION_ZONES.entries()) {
-        const roomColor = palette.rooms[zoneIndex % palette.rooms.length]!
         const [col, row] = ZONE_POS[zone.id]
-        const x = left + col * cellW + 6
-        const y = top + row * cellH + 6
-        const w = cellW - 12
-        const h = cellH - 12
-        const door = Math.min(26, w * 0.3)
-        ctx.strokeStyle = `rgba(233, 236, 239, ${0.25 + t * 0.35})`
-        const seg = (x1: number, y1: number, x2: number, y2: number): void => {
-          ctx.beginPath()
-          ctx.moveTo(x1, y1)
-          ctx.lineTo(x2, y2)
-          ctx.stroke()
-        }
-        // top and bottom walls, with a door on the inner vertical side
-        seg(x, y, x + w / 2 - door / 2, y)
-        seg(x + w / 2 + door / 2, y, x + w, y)
-        seg(x, y + h, x + w, y + h)
-        seg(x, y, x, y + h)
-        seg(x + w, y, x + w, y + h)
-        // door leaf + arc
-        const dx = x + w / 2
-        ctx.beginPath()
-        ctx.arc(dx, y, door / 2, 0, Math.PI)
-        ctx.stroke()
-        // furniture
-        const fx = x + w / 2
-        const fy = y + h * 0.62
-        ctx.strokeStyle = zone.functionId === functionId ? palette.accents[1]! : `rgba(233, 236, 239, ${0.16 + t * 0.2})`
-        if (zone.id === 'nourishment') {
-          ctx.beginPath()
-          ctx.arc(fx, fy, Math.min(14, w * 0.12), 0, Math.PI * 2)
-          ctx.stroke()
-          for (let k = 0; k < 4; k++) {
-            const a = (k / 4) * Math.PI * 2
+        const gx = left + col * cellW + cellW / 2
+        const gy = top + row * cellH + cellH / 2 + 6
+        const gr = Math.min(cellW, cellH) * 0.26
+        const form = habitatOrganForm(zone.id, org, params, m)
+        const active = zone.functionId === functionId
+        const baseColor = palette.rooms[zoneIndex % palette.rooms.length]!
+        const accent = palette.accents[zoneIndex % palette.accents.length]!
+        const breath = 0.85 + Math.sin(time / Math.max(3, form.breath) * Math.PI * 2) * 0.15
+        ctx.save()
+        ctx.translate(gx, gy)
+        ctx.rotate(time * (0.05 + form.vigor * 0.08))
+        ctx.globalAlpha = active ? 0.95 : 0.6 + t * 0.25
+        if (form.organ === 'cocoon') {
+          for (let layer = 0; layer < 3; layer++) {
+            const rr = gr * (1 - layer * 0.2) * breath
+            ctx.strokeStyle = layer === 0 ? accent : baseColor
+            ctx.lineWidth = 1.2
             ctx.beginPath()
-            ctx.arc(fx + Math.cos(a) * w * 0.18, fy + Math.sin(a) * w * 0.18, 2, 0, Math.PI * 2)
+            ctx.ellipse(0, 0, rr, rr * (0.62 + form.aperture * 0.18), 0, 0, Math.PI * 2)
             ctx.stroke()
           }
-        } else if (zone.id === 'rest') {
-          ctx.strokeRect(fx - w * 0.18, fy - h * 0.12, w * 0.36, h * 0.24)
+          ctx.fillStyle = `${accent}55`
           ctx.beginPath()
-          ctx.moveTo(fx - w * 0.18, fy - h * 0.04)
-          ctx.lineTo(fx + w * 0.18, fy - h * 0.04)
-          ctx.stroke()
-        } else if (zone.id === 'care') {
+          ctx.arc(0, 0, gr * (0.16 + form.aperture * 0.12), 0, Math.PI * 2)
+          ctx.fill()
+        } else if (form.organ === 'filter') {
+          for (let ring = 0; ring < 3; ring++) {
+            ctx.strokeStyle = ring === 1 ? accent : baseColor
+            ctx.lineWidth = 1.1
+            ctx.beginPath()
+            ctx.arc(0, ring * 3, gr * (0.9 - ring * 0.22), Math.PI * 1.1, Math.PI * 1.9)
+            ctx.stroke()
+          }
+          for (let p = 0; p < Math.min(14, form.pores); p++) {
+            const a = (p / Math.min(14, form.pores)) * Math.PI * 2
+            ctx.fillStyle = accent
+            ctx.beginPath()
+            ctx.arc(Math.cos(a) * gr * 0.75, Math.sin(a) * gr * 0.5, 1.2, 0, Math.PI * 2)
+            ctx.fill()
+          }
+        } else if (form.organ === 'bud') {
+          ctx.strokeStyle = accent
+          ctx.lineWidth = 1.1
           ctx.beginPath()
-          ctx.arc(fx, fy, Math.min(12, w * 0.1), Math.PI, Math.PI * 2)
+          ctx.arc(0, 0, gr * 0.42, 0, Math.PI * 2)
           ctx.stroke()
-          ctx.beginPath()
-          ctx.arc(fx, fy - Math.min(12, w * 0.1) * 0.4, 3, 0, Math.PI * 2)
-          ctx.stroke()
+          const daughters = Math.min(6, form.units)
+          for (let b = 0; b < daughters; b++) {
+            const a = (b / daughters) * Math.PI * 2 + time * 0.2
+            const rr = gr * (0.7 + form.aperture * 0.4)
+            ctx.fillStyle = `${baseColor}aa`
+            ctx.beginPath()
+            ctx.arc(Math.cos(a) * rr, Math.sin(a) * rr * 0.7, gr * 0.13, 0, Math.PI * 2)
+            ctx.fill()
+            ctx.strokeStyle = accent
+            ctx.beginPath()
+            ctx.moveTo(0, 0)
+            ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr * 0.7)
+            ctx.stroke()
+          }
         } else {
-          ctx.beginPath()
-          ctx.arc(fx, fy, Math.min(13, w * 0.11), 0, Math.PI * 2)
-          ctx.stroke()
-          for (let k = 0; k < 6; k++) {
-            const a = (k / 6) * Math.PI * 2
+          const nodes = Math.min(7, form.units)
+          const pts: Array<[number, number]> = []
+          for (let n = 0; n < nodes; n++) {
+            const a = (n / nodes) * Math.PI * 2 + time * 0.08
+            const rr = gr * (0.55 + ((n * 7) % 5) / 20)
+            pts.push([Math.cos(a) * rr, Math.sin(a) * rr * 0.7])
+          }
+          ctx.strokeStyle = `${accent}88`
+          for (let n = 0; n < pts.length; n++) {
+            const [x1, y1] = pts[n]!
+            const [x2, y2] = pts[(n + 1) % pts.length]!
             ctx.beginPath()
-            ctx.arc(fx + Math.cos(a) * w * 0.2, fy + Math.sin(a) * w * 0.2, 1.8, 0, Math.PI * 2)
+            ctx.moveTo(x1, y1)
+            ctx.lineTo(x2, y2)
             ctx.stroke()
           }
+          for (const [px, py] of pts) {
+            ctx.fillStyle = baseColor
+            ctx.beginPath()
+            ctx.arc(px, py, gr * 0.14, 0, Math.PI * 2)
+            ctx.fill()
+          }
+          ctx.fillStyle = accent
+          ctx.beginPath()
+          ctx.arc(0, 0, gr * 0.12, 0, Math.PI * 2)
+          ctx.fill()
         }
+        // organism texture flourishes
+        if (form.texture === 'filamentous' || form.texture === 'veinous') {
+          ctx.strokeStyle = `${accent}66`
+          for (let f = 0; f < Math.min(12, form.filaments); f++) {
+            const a = (f / Math.min(12, form.filaments)) * Math.PI * 2 + Math.sin(time + f) * 0.2
+            ctx.beginPath()
+            ctx.moveTo(0, 0)
+            ctx.lineTo(Math.cos(a) * gr * 1.15, Math.sin(a) * gr * 0.8)
+            ctx.stroke()
+          }
+        } else if (form.texture === 'cellular' || form.texture === 'swarm') {
+          for (let c = 0; c < 9; c++) {
+            const a = (c / 9) * Math.PI * 2
+            ctx.fillStyle = `${accent}aa`
+            ctx.beginPath()
+            ctx.arc(Math.cos(a) * gr * 0.95, Math.sin(a) * gr * 0.7, 1.6, 0, Math.PI * 2)
+            ctx.fill()
+          }
+        } else if (form.texture === 'crust') {
+          ctx.fillStyle = `${baseColor}66`
+          for (let c = 0; c < 5; c++) {
+            const a = (c / 5) * Math.PI * 2
+            ctx.beginPath()
+            ctx.ellipse(Math.cos(a) * gr * 0.7, Math.sin(a) * gr * 0.5, gr * 0.22, gr * 0.09, a, 0, Math.PI * 2)
+            ctx.fill()
+          }
+        } else if (form.texture === 'capsular') {
+          for (let c = 0; c < 3; c++) {
+            const a = (c / 3) * Math.PI * 2
+            ctx.fillStyle = `${baseColor}aa`
+            ctx.beginPath()
+            ctx.ellipse(Math.cos(a) * gr * 0.55, Math.sin(a) * gr * 0.4, gr * 0.22, gr * 0.09, a, 0, Math.PI * 2)
+            ctx.fill()
+          }
+        } else if (form.texture === 'calcified' || form.texture === 'membranous') {
+          ctx.strokeStyle = `${accent}88`
+          ctx.beginPath()
+          for (let s2 = 0; s2 < 6; s2++) {
+            const a = (s2 / 6) * Math.PI * 2
+            const px = Math.cos(a) * gr * 0.8
+            const py = Math.sin(a) * gr * 0.6
+            if (s2 === 0) ctx.moveTo(px, py)
+            else ctx.lineTo(px, py)
+          }
+          ctx.closePath()
+          ctx.stroke()
+        }
+        ctx.restore()
       }
-      ctx.restore()
 
       // Le Corbusier plan features, revealed by the morph inside the body
       ctx.save()

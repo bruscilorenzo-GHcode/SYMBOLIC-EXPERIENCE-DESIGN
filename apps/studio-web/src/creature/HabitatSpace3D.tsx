@@ -18,13 +18,15 @@ import type {
 } from '@aura-spec/creature'
 import {
   GARDEN_REFERENCES,
-  HABITAT_INTERIORS,
   HABITAT_LAYOUTS,
+  HABITAT_ORGANS,
   HUMAN_FUNCTION_ZONES,
   STREET_CONTEXT,
   creatureComplexity,
   creaturePalette,
+  habitatOrganForm,
   streetProfile,
+  type HabitatOrganForm,
 } from '@aura-spec/creature'
 import './creature.css'
 
@@ -46,6 +48,9 @@ interface SpaceProps {
   playing: boolean
   lang: 'it' | 'en'
   initialVariant?: Variant
+  disruptLevel?: number
+  lastDisrupt?: { zone: HumanFunctionZone; id: number } | null
+  onDisrupt?: (zone: HumanFunctionZone) => void
 }
 
 const ROOM_POS: Record<HumanFunctionZone, [number, number]> = {
@@ -61,6 +66,7 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
   const [variant, setVariant] = useState<Variant>(space.initialVariant ?? 'habitat')
   const [habitatPreset, setHabitatPreset] = useState<HabitatPreset>('outside')
   const [streetPreset, setStreetPreset] = useState<StreetPreset>('human')
+  const [events, setEvents] = useState<string[]>([])
   const cancelRig = useRef(false)
   const palette = useMemo(() => creaturePalette(space.parameters, space.mapping, space.functionId), [space.parameters, space.mapping, space.functionId])
   const complexity = useMemo(() => creatureComplexity(space.parameters, space.mapping), [space.parameters, space.mapping])
@@ -80,6 +86,11 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
       document.body.classList.remove('cr-space-open')
     }
   }, [onClose])
+
+  const handleDisrupt = (zone: HumanFunctionZone): void => {
+    space.onDisrupt?.(zone)
+    setEvents((previous) => [`DISRUPT · ${HABITAT_ORGANS[zone].metaphor.en}`, ...previous].slice(0, 3))
+  }
 
   const switchVariant = (next: Variant): void => {
     cancelRig.current = false
@@ -110,11 +121,15 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
               mapping={space.mapping}
               correlation={space.correlation}
               impact={space.impact}
+              parameters={space.parameters}
+              organismId={space.organismId}
               functionId={space.functionId}
               conditionId={space.conditionId}
               gardenId={space.gardenId}
               palette={palette}
               complexity={complexity}
+              disruptLevel={space.disruptLevel ?? 0}
+              onDisrupt={handleDisrupt}
             />
           ) : (
             <StreetScene
@@ -158,7 +173,7 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
               <ul className="hsp3d-bars">
                 {HUMAN_FUNCTION_ZONES.map((zone, index) => (
                   <li key={zone.id}>
-                    <span>{HABITAT_INTERIORS[zone.id].name.en}</span>
+                    <span title={HABITAT_ORGANS[zone.id].idea.en}>{HABITAT_ORGANS[zone.id].metaphor.en}</span>
                     <i><b style={{ width: `${Math.round(space.impact.zones[zone.id] * 100)}%`, background: palette.rooms[index] }} /></i>
                     <em>{Math.round(space.impact.zones[zone.id] * 100)}</em>
                   </li>
@@ -167,6 +182,9 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
               <p className="hsp3d-small">
                 {t('complessità', 'complexity')} {Math.round(complexity * 100)}% · {space.mapping.sound.tempoBpm} BPM
               </p>
+              <ul className="hsp3d-events">
+                {events.length === 0 ? <li>{t('Clicca un organo: evento disruptive', 'Click an organ: disruptive event')}</li> : events.map((event, index) => <li key={`${event}-${index}`}>{event}</li>)}
+              </ul>
             </>
           ) : (
             <>
@@ -210,6 +228,7 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
               ))}
         </div>
 
+        <div className="hsp3d-disrupt" style={{ opacity: (space.disruptLevel ?? 0) * 0.35 }} aria-hidden="true" />
         <p className="hsp3d-hint">
           {t(
             'Trascina per esplorare · il punto di vista resta dove lo lasci · colori e frenesia seguono la creatura · ESC per chiudere',
@@ -227,20 +246,28 @@ function HabitatScene({
   mapping,
   correlation,
   impact,
+  parameters,
+  organismId,
   functionId,
   conditionId,
   gardenId,
   palette,
   complexity,
+  disruptLevel,
+  onDisrupt,
 }: {
   mapping: CreatureMapping
   correlation: HabitatCorrelation
   impact: HabitatImpact
+  parameters: CreatureParameters
+  organismId: OrganismId
   functionId: LivingFunctionId
   conditionId: ConditionId | null
   gardenId: GardenId
   palette: CreaturePalette
   complexity: number
+  disruptLevel: number
+  onDisrupt: (zone: HumanFunctionZone) => void
 }) {
   const house = useRef<THREE.Group>(null)
   const shake = useRef(0)
@@ -283,7 +310,7 @@ function HabitatScene({
       )}
 
       {HUMAN_FUNCTION_ZONES.map((zone, index) => (
-        <Room
+        <OrganChamber
           key={zone.id}
           zone={zone}
           index={index}
@@ -292,7 +319,9 @@ function HabitatScene({
           active={zone.functionId === functionId}
           conditionId={conditionId}
           palette={palette}
-          complexity={complexity}
+          form={habitatOrganForm(zone.id, organismId, parameters, mapping)}
+          disruptLevel={disruptLevel}
+          onDisrupt={onDisrupt}
         />
       ))}
 
@@ -312,7 +341,7 @@ function HabitatScene({
   )
 }
 
-function Room({
+function OrganChamber({
   zone,
   index,
   vitality,
@@ -320,7 +349,9 @@ function Room({
   active,
   conditionId,
   palette,
-  complexity,
+  form,
+  disruptLevel,
+  onDisrupt,
 }: {
   zone: { id: HumanFunctionZone; label: { it: string; en: string }; functionId: LivingFunctionId }
   index: number
@@ -329,239 +360,240 @@ function Room({
   active: boolean
   conditionId: ConditionId | null
   palette: CreaturePalette
-  complexity: number
+  form: HabitatOrganForm
+  disruptLevel: number
+  onDisrupt: (zone: HumanFunctionZone) => void
 }) {
   const group = useRef<THREE.Group>(null)
   const [x, z] = ROOM_POS[zone.id]
-  const color = palette.rooms[(index + ROOM_HUE_OFFSET) % palette.rooms.length]!
-  const interior = HABITAT_INTERIORS[zone.id]
-  const wallH = 0.85
-  const wall = 0.05
-
   useFrame(() => {
     if (!group.current) return
     const breath = (Math.sin(pulse.current * Math.PI * 2 + index) + 1) / 2
-    const bob = Math.sin(pulse.current * Math.PI * 2 * (0.5 + complexity) + index) * 0.015 * complexity
-    group.current.position.y = 0.1 + bob
-    group.current.scale.y = 1 + breath * 0.02 + vitality * 0.03
+    group.current.position.y = 0.32 + breath * 0.02
+    group.current.scale.y = 0.94 + vitality * 0.08 + breath * 0.02
   })
-
   return (
-    <group ref={group} position={[x, 0.1, z]} rotation={[0, Math.PI / 4, 0]}>
-      {/* floor */}
-      <mesh position={[0, 0, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[2.3, 2.3]} />
-        <meshBasicMaterial color={color} transparent opacity={active ? 0.5 : 0.28} />
+    <group
+      ref={group}
+      position={[x, 0.32, z]}
+      onClick={(event) => {
+        event.stopPropagation()
+        onDisrupt(zone.id)
+      }}
+      onPointerOver={(event) => {
+        event.stopPropagation()
+        document.body.style.cursor = 'pointer'
+      }}
+      onPointerOut={() => {
+        document.body.style.cursor = ''
+      }}
+    >
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.3, 0]}>
+        <circleGeometry args={[1.35, 28]} />
+        <meshBasicMaterial color={palette.rooms[index % palette.rooms.length]} transparent opacity={active ? 0.3 : 0.14} />
       </mesh>
-      {/* low walls, open top */}
-      {[
-        [0, wallH / 2, -1.15, 2.3, wallH, wall],
-        [0, wallH / 2, 1.15, 2.3, wallH, wall],
-        [-1.15, wallH / 2, 0, wall, wallH, 2.3],
-        [1.15, wallH / 2, 0, wall, wallH, 2.3],
-      ].map(([wx, wy, wz, sx, sy, sz], i) => (
-        <mesh key={i} position={[wx as number, wy as number, wz as number]}>
-          <boxGeometry args={[sx as number, sy as number, sz as number]} />
-          <meshBasicMaterial color={active ? palette.accents[0] : color} />
-        </mesh>
-      ))}
-      {/* ribbon window on the outer wall */}
-      <mesh position={[0, 0.55, 1.16]}>
-        <boxGeometry args={[1.7, 0.14, 0.03]} />
-        <meshBasicMaterial color={palette.accents[1]} />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.29, 0]}>
+        <ringGeometry args={[1.26 + vitality * 0.06, 1.32 + vitality * 0.06, 28]} />
+        <meshBasicMaterial color={active ? palette.accents[0] : palette.accents[1]} transparent opacity={0.7} />
       </mesh>
-      <Furniture zone={zone.id} palette={palette} complexity={complexity} active={active} />
+      <OrganicOrgan form={form} palette={palette} active={active} conditionId={conditionId} pulse={pulse} disruptLevel={disruptLevel} />
       {conditionId === 'crisis' && active ? (
-        <mesh position={[0, wallH / 2, 0]} scale={1.02}>
-          <boxGeometry args={[2.3, wallH, 2.3]} />
-          <meshBasicMaterial color={color} wireframe transparent opacity={0.5} />
+        <mesh position={[0, 0.2, 0]}>
+          <icosahedronGeometry args={[0.9, 1]} />
+          <meshBasicMaterial color={palette.accents[0]} wireframe transparent opacity={0.35} />
         </mesh>
       ) : null}
-      <mesh position={[0, 0.01, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[0.5 + vitality * 0.45, 0.55 + vitality * 0.45, 20]} />
-        <meshBasicMaterial color={active ? palette.accents[2] : color} transparent opacity={0.5} />
-      </mesh>
     </group>
   )
 }
 
-function Furniture({
-  zone,
+function OrganicOrgan({
+  form,
   palette,
-  complexity,
   active,
+  conditionId,
+  pulse,
+  disruptLevel,
 }: {
-  zone: HumanFunctionZone
+  form: HabitatOrganForm
   palette: CreaturePalette
-  complexity: number
   active: boolean
+  conditionId: ConditionId | null
+  pulse: React.MutableRefObject<number>
+  disruptLevel: number
 }) {
-  const ref = useRef<THREE.Group>(null)
-  const interior = HABITAT_INTERIORS[zone]
-  const [a0] = palette.accents
-  const [c0, c1, c2] = palette.rooms
-  useFrame((state) => {
-    if (!ref.current) return
-    if (zone === 'rest') {
-      ref.current.rotation.y = Math.sin(state.clock.elapsedTime * (0.2 + complexity)) * 0.01 * complexity
-    }
-    if (zone === 'care') {
-      ref.current.children.forEach((child, i) => {
-        if (child.name === 'mobile') child.rotation.y = state.clock.elapsedTime * (0.4 + complexity * 1.6)
-        if (child.name === 'lamp') (child as THREE.Mesh).scale.setScalar(1 + Math.sin(state.clock.elapsedTime * (2 + complexity * 6)) * 0.04 * complexity)
+  const group = useRef<THREE.Group>(null)
+  const rng = useMemo(() => mulberry32(form.seed), [form.seed])
+  const points = useMemo(() => {
+    const list: Array<{ angle: number; radius: number; y: number; size: number; scale: [number, number, number] }> = []
+    for (let i = 0; i < Math.min(14, form.units); i++) {
+      list.push({
+        angle: rng() * Math.PI * 2,
+        radius: 0.28 + rng() * 0.55,
+        y: (rng() - 0.5) * 0.6,
+        size: 0.07 + rng() * 0.13,
+        scale: form.texture === 'capsular' ? [1.9, 0.6, 0.7] : form.texture === 'crust' ? [1.3, 0.35, 1.3] : [1, 1, 1],
       })
     }
-    if (zone === 'social') {
-      ref.current.children.forEach((child, i) => {
-        if (child.name === 'pendant') child.rotation.z = Math.sin(state.clock.elapsedTime * (0.6 + complexity)) * 0.05 * (0.3 + complexity)
-      })
-    }
+    return list
+  }, [form.seed, form.units, form.texture, rng])
+  const links = useMemo(() => {
+    if (form.organ !== 'colony' && !(form.texture === 'filamentous' || form.texture === 'veinous')) return null
+    const positions = new Float32Array(Math.min(14, form.units) * 2 * 3)
+    points.forEach((p, i) => {
+      positions[i * 6] = 0
+      positions[i * 6 + 1] = 0
+      positions[i * 6 + 2] = 0
+      positions[i * 6 + 3] = Math.cos(p.angle) * p.radius
+      positions[i * 6 + 4] = p.y
+      positions[i * 6 + 5] = Math.sin(p.angle) * p.radius
+    })
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+    return geometry
+  }, [points, form.organ, form.texture, form.units])
+
+  useFrame((state, delta) => {
+    if (!group.current) return
+    const breath = (Math.sin(pulse.current * Math.PI * 2) + 1) / 2
+    group.current.scale.setScalar(0.85 + form.vigor * 0.3 + breath * 0.06 + disruptLevel * 0.12)
+    group.current.position.x = Math.sin(state.clock.elapsedTime * 40) * 0.04 * disruptLevel
+    group.current.position.z = Math.cos(state.clock.elapsedTime * 37) * 0.04 * disruptLevel
+    group.current.rotation.y += delta * (0.08 + form.vigor * 0.22 + (conditionId === 'disruption' ? 0.4 : 0) + disruptLevel * 1.2)
+    group.current.children.forEach((child, i) => {
+      if (child.name === 'daughter') {
+        const angle = state.clock.elapsedTime * (0.25 + form.aperture) + i
+        child.position.x = Math.cos(angle) * (0.55 + form.aperture * 0.5)
+        child.position.z = Math.sin(angle) * (0.55 + form.aperture * 0.5)
+      }
+      if (child.name === 'pulse') {
+        const scale = 1 + Math.sin(state.clock.elapsedTime * (1 + form.vigor * 2) + i) * 0.08 * form.vigor
+        child.scale.set(scale, scale, scale)
+      }
+    })
   })
-  const extraStools = Math.round(complexity * 2)
+
+  const wire = form.texture === 'calcified' || form.texture === 'membranous'
+  const opacity = form.texture === 'membranous' ? 0.35 : 0.85
 
   return (
-    <group ref={ref} position={[0, 0.02, 0]}>
-      {zone === 'nourishment' ? (
+    <group ref={group} position={[0, 0.15, 0]}>
+      {form.organ === 'cocoon' ? (
         <>
-          <mesh position={[-0.55, 0.35, -0.75]}>
-            <boxGeometry args={[1, 0.6, 0.35]} />
-            <meshBasicMaterial color={a0} />
-          </mesh>
-          <mesh position={[-0.55, 0.68, -0.75]}>
-            <boxGeometry args={[0.9, 0.04, 0.3]} />
-            <meshBasicMaterial color={c2} />
-          </mesh>
-          {[0, 1, 2, 3].map((i) => (
-            <mesh key={i} position={[-0.8 + (i % 2) * 0.4, 0.72, -0.85 + Math.floor(i / 2) * 0.2]}>
-              <cylinderGeometry args={[0.07, 0.07, 0.02, 8]} />
-              <meshBasicMaterial color="#1a1a1a" />
+          {[0, 1, 2].map((layer) => (
+            <mesh key={layer} name={layer === 2 ? 'pulse' : undefined} scale={[1 - layer * 0.16, 0.72 - layer * 0.12, 1 - layer * 0.16]}>
+              <sphereGeometry args={[0.62, 14, 10]} />
+              <meshBasicMaterial
+                color={palette.rooms[layer % palette.rooms.length]}
+                wireframe={wire && layer === 0}
+                transparent
+                opacity={opacity - layer * 0.18}
+                side={THREE.DoubleSide}
+              />
             </mesh>
           ))}
-          <mesh position={[0.35, 0.28, 0.1]}>
-            <boxGeometry args={[0.8, 0.45, 0.55]} />
-            <meshBasicMaterial color={c1} />
+          <mesh position={[0, 0, 0]}>
+            <sphereGeometry args={[0.18 + form.aperture * 0.12, 10, 10]} />
+            <meshBasicMaterial color={active ? palette.accents[0] : palette.accents[1]} />
           </mesh>
-          {Array.from({ length: 2 + extraStools }, (_, i) => {
-            const a = (i / (2 + extraStools)) * Math.PI * 2
+          {points.slice(0, 8).map((p, i) => (
+            <mesh key={`ring-${i}`} position={[Math.cos(p.angle) * 0.58, p.y * 0.5, Math.sin(p.angle) * 0.58]} rotation={[p.angle, p.angle, 0]}>
+              <torusGeometry args={[0.16 + form.aperture * 0.08, 0.012, 4, 10]} />
+              <meshBasicMaterial color={palette.accents[i % palette.accents.length]} transparent opacity={0.6} />
+            </mesh>
+          ))}
+        </>
+      ) : form.organ === 'filter' ? (
+        <>
+          {[0.55, 0.4, 0.25].map((radius, layer) => (
+            <mesh key={layer} position={[0, 0.3 - layer * 0.2, 0]} rotation={[Math.PI / 2, 0, 0]}>
+              <torusGeometry args={[radius, 0.035 + layer * 0.01, 6, 24]} />
+              <meshBasicMaterial color={palette.rooms[layer % palette.rooms.length]} wireframe={wire} transparent opacity={opacity} />
+            </mesh>
+          ))}
+          {Array.from({ length: Math.min(18, form.pores) }, (_, i) => {
+            const angle = (i / Math.min(18, form.pores)) * Math.PI * 2
             return (
-              <mesh key={`stool-${i}`} position={[0.35 + Math.cos(a) * 0.65, 0.2, 0.1 + Math.sin(a) * 0.5]}>
-                <cylinderGeometry args={[0.12, 0.12, 0.38, 6]} />
-                <meshBasicMaterial color={a0} />
+              <mesh key={`pore-${i}`} position={[Math.cos(angle) * 0.5, 0.05 + (i % 3) * 0.08, Math.sin(angle) * 0.5]}>
+                <sphereGeometry args={[0.035 + form.aperture * 0.03, 6, 6]} />
+                <meshBasicMaterial color={palette.accents[i % palette.accents.length]} />
               </mesh>
             )
           })}
-          <mesh position={[0.95, 0.55, -0.85]}>
-            <boxGeometry args={[0.5, 1.1, 0.5]} />
-            <meshBasicMaterial color={c2} wireframe />
+          {links ? (
+            <lineSegments geometry={links}>
+              <lineBasicMaterial color={palette.accents[2]} transparent opacity={0.5} />
+            </lineSegments>
+          ) : null}
+          <mesh>
+            <sphereGeometry args={[0.1 + form.vigor * 0.08, 8, 8]} />
+            <meshBasicMaterial color={active ? palette.accents[0] : palette.accents[1]} />
           </mesh>
         </>
-      ) : zone === 'rest' ? (
+      ) : form.organ === 'bud' ? (
         <>
-          <mesh name="bed" position={[0, 0.22, 0.05]}>
-            <boxGeometry args={[1.25, 0.3, 1.05]} />
-            <meshBasicMaterial color={c0} />
+          <mesh name="pulse">
+            <sphereGeometry args={[0.42, 12, 10]} />
+            <meshBasicMaterial color={palette.rooms[0]} wireframe={wire} transparent opacity={opacity} />
           </mesh>
-          <mesh position={[0, 0.4, -0.1]}>
-            <boxGeometry args={[1.1, 0.09, 0.5]} />
-            <meshBasicMaterial color={a0} />
+          <mesh position={[0, 0, 0]}>
+            <sphereGeometry args={[0.12 + form.vigor * 0.08, 8, 8]} />
+            <meshBasicMaterial color={palette.accents[0]} />
           </mesh>
-          <mesh position={[0.45, 0.47, -0.28]}>
-            <boxGeometry args={[0.3, 0.1, 0.2]} />
-            <meshBasicMaterial color="#f4f0e6" />
-          </mesh>
-          <mesh position={[-0.8, 0.18, -0.55]}>
-            <boxGeometry args={[0.3, 0.35, 0.3]} />
-            <meshBasicMaterial color={c2} />
-          </mesh>
-          <mesh name="lamp" position={[-0.8, 0.45, -0.55]}>
-            <sphereGeometry args={[0.08, 8, 8]} />
-            <meshBasicMaterial color={a0} />
-          </mesh>
-          <mesh position={[0.85, 0.55, -0.8]}>
-            <boxGeometry args={[0.35, 1.1, 0.55]} />
-            <meshBasicMaterial color={c1} wireframe />
-          </mesh>
-          <mesh position={[0, 0.02, 0.5]} rotation={[-Math.PI / 2, 0, 0]}>
-            <planeGeometry args={[1.5, 0.8]} />
-            <meshBasicMaterial color={a0} transparent opacity={0.4} />
-          </mesh>
-        </>
-      ) : zone === 'care' ? (
-        <>
-          <mesh position={[-0.1, 0.28, -0.1]}>
-            <boxGeometry args={[0.95, 0.35, 0.55]} />
-            <meshBasicMaterial color={c0} />
-          </mesh>
-          <mesh position={[-0.1, 0.4, -0.1]} rotation={[0, 0, Math.PI / 2]}>
-            <cylinderGeometry args={[0.28, 0.28, 0.7, 12, 1, true, 0, Math.PI]} />
-            <meshBasicMaterial color={a0} transparent opacity={0.7} side={THREE.DoubleSide} />
-          </mesh>
-          <mesh name="mobile" position={[-0.1, 0.9, -0.1]}>
-            {[0, 1, 2, 3].map((i) => (
-              <mesh key={i} position={[Math.cos((i / 4) * Math.PI * 2) * 0.2, -0.1, Math.sin((i / 4) * Math.PI * 2) * 0.2]}>
-                <sphereGeometry args={[0.04, 6, 6]} />
-                <meshBasicMaterial color={palette.accents[i % palette.accents.length]} />
+          {points.slice(0, Math.min(7, form.units)).map((p, i) => (
+            <group key={`bud-${i}`} name="daughter">
+              <mesh scale={p.scale}>
+                <sphereGeometry args={[p.size + 0.03, 8, 8]} />
+                <meshBasicMaterial color={palette.accents[i % palette.accents.length]} transparent opacity={0.85} />
               </mesh>
-            ))}
-          </mesh>
-          <mesh position={[0.8, 0.3, 0.6]} rotation={[0, -0.5, 0]}>
-            <boxGeometry args={[0.55, 0.5, 0.55]} />
-            <meshBasicMaterial color={c1} />
-          </mesh>
-          <mesh position={[0.8, 0.55, 0.45]} rotation={[-0.3, -0.5, 0]}>
-            <boxGeometry args={[0.55, 0.45, 0.12]} />
-            <meshBasicMaterial color={c1} />
-          </mesh>
-          <mesh position={[0, 0.02, 0.5]} rotation={[-Math.PI / 2, 0, 0]}>
-            <planeGeometry args={[1.6, 0.9]} />
-            <meshBasicMaterial color={a0} transparent opacity={0.35} />
-          </mesh>
+            </group>
+          ))}
+          {links ? (
+            <lineSegments geometry={links}>
+              <lineBasicMaterial color={palette.accents[1]} transparent opacity={0.35} />
+            </lineSegments>
+          ) : null}
         </>
       ) : (
         <>
-          <mesh position={[0, 0.25, -0.65]}>
-            <boxGeometry args={[1.4, 0.4, 0.55]} />
-            <meshBasicMaterial color={c0} />
-          </mesh>
-          <mesh position={[0, 0.55, -0.85]}>
-            <boxGeometry args={[1.4, 0.5, 0.15]} />
-            <meshBasicMaterial color={c0} />
-          </mesh>
-          <mesh position={[0, 0.25, 0.1]}>
-            <cylinderGeometry args={[0.28, 0.32, 0.32, 12]} />
-            <meshBasicMaterial color={a0} />
-          </mesh>
-          {[0, 1, 2].map((i) => {
-            const a = (i / 3) * Math.PI * 2
-            return (
-              <mesh key={i} position={[Math.cos(a) * 0.55, 0.18, 0.1 + Math.sin(a) * 0.45]}>
-                <cylinderGeometry args={[0.12, 0.12, 0.35, 6]} />
-                <meshBasicMaterial color={c2} />
-              </mesh>
-            )
-          })}
-          <mesh position={[0.9, 0.6, -0.85]}>
-            <boxGeometry args={[0.4, 1.2, 0.6]} />
-            <meshBasicMaterial color={c1} />
-          </mesh>
-          <mesh name="pendant" position={[0, 1.1, 0.1]}>
-            <sphereGeometry args={[0.09, 8, 8]} />
-            <meshBasicMaterial color={a0} />
-          </mesh>
-          <mesh position={[0, 0.02, 0.2]} rotation={[-Math.PI / 2, 0, 0]}>
-            <planeGeometry args={[1.7, 1.3]} />
-            <meshBasicMaterial color={a0} transparent opacity={0.3} />
+          {points.map((p, i) => (
+            <mesh key={`unit-${i}`} position={[Math.cos(p.angle) * p.radius, p.y, Math.sin(p.angle) * p.radius]} scale={p.scale}>
+              <sphereGeometry args={[p.size, 8, 8]} />
+              <meshBasicMaterial color={palette.rooms[i % palette.rooms.length]} wireframe={form.texture === 'calcified'} transparent opacity={opacity} />
+            </mesh>
+          ))}
+          {links ? (
+            <lineSegments geometry={links}>
+              <lineBasicMaterial color={palette.accents[1]} transparent opacity={0.45} />
+            </lineSegments>
+          ) : null}
+          <mesh position={[0, 0, 0]}>
+            <sphereGeometry args={[0.14 + form.aperture * 0.1, 8, 8]} />
+            <meshBasicMaterial color={palette.accents[0]} />
           </mesh>
         </>
       )}
-      {!active ? null : (
-        <mesh position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[1.0, 1.04, 24]} />
-          <meshBasicMaterial color={palette.accents[2]} />
-        </mesh>
-      )}
+      {form.texture === 'cellular' || form.texture === 'swarm'
+        ? points.slice(0, 10).map((p, i) => (
+            <mesh key={`cell-${i}`} position={[Math.cos(p.angle) * (p.radius + 0.15), p.y + 0.2, Math.sin(p.angle) * (p.radius + 0.15)]}>
+              <sphereGeometry args={[0.03 + form.vigor * 0.03, 6, 6]} />
+              <meshBasicMaterial color={palette.accents[i % palette.accents.length]} />
+            </mesh>
+          ))
+        : null}
     </group>
   )
+}
+
+function mulberry32(seed: number): () => number {
+  let state = seed >>> 0
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0
+    let t = state
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
 }
 
 function Garden({ gardenId, correlation, palette }: { gardenId: GardenId; correlation: number; palette: CreaturePalette }) {

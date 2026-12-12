@@ -86,6 +86,54 @@ export class CreatureAudition {
     this.scheduleDrums()
   }
 
+  /**
+   * A performance gesture: an immediate disruptive burst of microtonal stabs
+   * and noise. Called when the performer clicks an organ in the habitat.
+   */
+  disrupt(level = 1): void {
+    if (!this.playing || !this.context || !this.musicGain || !this.mapping) return
+    const context = this.context
+    const mapping = this.mapping
+    const strength = Math.min(1, Math.max(0.2, level))
+    const now = context.currentTime
+    const tuning = mapping.tuningCents.length > 0 ? mapping.tuningCents : [0]
+    const count = 5 + Math.round(strength * 6)
+    for (let i = 0; i < count; i++) {
+      const cents = tuning[Math.floor(Math.random() * tuning.length)] ?? 0
+      const hz = mapping.baseHz * (3 + (i % 2)) * 2 ** (cents / 1200)
+      const osc = context.createOscillator()
+      const gain = context.createGain()
+      const band = context.createBiquadFilter()
+      band.type = 'bandpass'
+      band.frequency.setValueAtTime(2600 + Math.random() * 3200, now)
+      band.frequency.exponentialRampToValueAtTime(1200 + Math.random() * 900, now + 0.12)
+      band.Q.value = 3.5
+      osc.type = i % 2 === 0 ? 'square' : 'triangle'
+      osc.frequency.setValueAtTime(hz, now)
+      gain.gain.setValueAtTime(0.0001, now + i * 0.022)
+      gain.gain.linearRampToValueAtTime(0.03 + strength * 0.07, now + i * 0.022 + 0.005)
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.022 + 0.08 + Math.random() * 0.07)
+      osc.connect(band).connect(gain).connect(this.musicGain)
+      osc.start(now + i * 0.022)
+      osc.stop(now + i * 0.022 + 0.2)
+    }
+    const noise = context.createBufferSource()
+    const buffer = context.createBuffer(1, Math.floor(context.sampleRate * 0.18), context.sampleRate)
+    const data = buffer.getChannelData(0)
+    for (let index = 0; index < data.length; index++) data[index] = Math.random() * 2 - 1
+    noise.buffer = buffer
+    const band = context.createBiquadFilter()
+    band.type = 'bandpass'
+    band.frequency.value = 900 + Math.random() * 2600
+    band.Q.value = 2
+    const gain = context.createGain()
+    gain.gain.setValueAtTime(0.03 + strength * 0.05, now)
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22)
+    noise.connect(band).connect(gain).connect(this.musicGain)
+    noise.start(now)
+    this.filter?.frequency.setTargetAtTime(500 + strength * 1400, now, 0.05)
+  }
+
   update(mapping: CreatureSoundMapping): void {
     if (!this.playing) return
     this.apply(mapping)

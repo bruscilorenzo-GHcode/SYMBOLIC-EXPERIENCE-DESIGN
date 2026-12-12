@@ -985,69 +985,131 @@ export function habitatCorrelation(
 /* Distinct habitat interiors and the MG Road street context           */
 /* ------------------------------------------------------------------ */
 
-export interface InteriorItem {
-  id: string
-  label: Bi
-  shape: 'counter' | 'stove' | 'island' | 'stools' | 'fridge' | 'bed' | 'nightstand' | 'lamp' | 'wardrobe' | 'rug' | 'cradle' | 'armchair' | 'mobile' | 'sofa' | 'table' | 'shelf' | 'pendant'
-}
+export type OrganKind = 'cocoon' | 'filter' | 'bud' | 'colony'
+export type OrganismTexture =
+  | 'cellular'
+  | 'filamentous'
+  | 'calcified'
+  | 'membranous'
+  | 'veinous'
+  | 'swarm'
+  | 'flowing'
+  | 'crust'
+  | 'capsular'
 
-export interface HabitatInterior {
+export interface HabitatOrgan {
   zone: HumanFunctionZone
-  name: Bi
-  palette: string[]
-  items: InteriorItem[]
+  /** The metaphor of the human dimension, not its furniture. */
+  metaphor: Bi
+  /** The generative organ that embodies the metaphor. */
+  organ: OrganKind
+  idea: Bi
 }
 
-/** Each basic human dimension has its own interior, not a generic room. */
-export const HABITAT_INTERIORS: Record<HumanFunctionZone, HabitatInterior> = {
+/**
+ * The four basic human dimensions are not rendered as a kitchen or a bed but as
+ * organic organs: an ingestion membrane, a folded resting chamber, a budding
+ * regeneration and a connected colony. The idea of kitchen/bed/care/social is
+ * mediated by the creature.
+ */
+export const HABITAT_ORGANS: Record<HumanFunctionZone, HabitatOrgan> = {
   nourishment: {
     zone: 'nourishment',
-    name: { it: 'Cucina', en: 'Kitchen' },
-    palette: ['#f0b98a', '#ffe14d', '#ff7a18', '#c9b78b'],
-    items: [
-      { id: 'counter', label: { it: 'Piano di lavoro', en: 'Worktop' }, shape: 'counter' },
-      { id: 'stove', label: { it: 'Fuochi', en: 'Stove' }, shape: 'stove' },
-      { id: 'island', label: { it: 'Isola', en: 'Island' }, shape: 'island' },
-      { id: 'stools', label: { it: 'Sgabelli', en: 'Stools' }, shape: 'stools' },
-      { id: 'fridge', label: { it: 'Frigo', en: 'Fridge' }, shape: 'fridge' },
-    ],
+    metaphor: { it: 'Ingestione', en: 'Ingestion' },
+    organ: 'filter',
+    idea: {
+      it: 'L’idea di cucina come membrana che assorbe, seleziona e trasforma.',
+      en: 'The idea of a kitchen as a membrane that absorbs, selects and transforms.',
+    },
   },
   rest: {
     zone: 'rest',
-    name: { it: 'Camera da letto', en: 'Bedroom' },
-    palette: ['#7fb2c9', '#a9c8e0', '#4d6d8c', '#e8e4d8'],
-    items: [
-      { id: 'bed', label: { it: 'Letto', en: 'Bed' }, shape: 'bed' },
-      { id: 'nightstand', label: { it: 'Comodino', en: 'Nightstand' }, shape: 'nightstand' },
-      { id: 'lamp', label: { it: 'Lampada', en: 'Lamp' }, shape: 'lamp' },
-      { id: 'wardrobe', label: { it: 'Armadio', en: 'Wardrobe' }, shape: 'wardrobe' },
-      { id: 'rug', label: { it: 'Tappeto', en: 'Rug' }, shape: 'rug' },
-    ],
+    metaphor: { it: 'Riposo profondo', en: 'Deep rest' },
+    organ: 'cocoon',
+    idea: {
+      it: 'L’idea di letto come camera che si chiude e respira.',
+      en: 'The idea of a bed as a chamber that closes and breathes.',
+    },
   },
   care: {
     zone: 'care',
-    name: { it: 'Stanza della cura', en: 'Care room' },
-    palette: ['#e8a59c', '#f0c8c0', '#b06a74', '#f4ece3'],
-    items: [
-      { id: 'cradle', label: { it: 'Culla', en: 'Cradle' }, shape: 'cradle' },
-      { id: 'armchair', label: { it: 'Poltrona', en: 'Armchair' }, shape: 'armchair' },
-      { id: 'rug', label: { it: 'Tappeto morbido', en: 'Soft rug' }, shape: 'rug' },
-      { id: 'shelf', label: { it: 'Mensola', en: 'Shelf' }, shape: 'shelf' },
-      { id: 'mobile', label: { it: 'Giostrina', en: 'Mobile' }, shape: 'mobile' },
-    ],
+    metaphor: { it: 'Rigenerazione', en: 'Regeneration' },
+    organ: 'bud',
+    idea: {
+      it: 'L’idea della cura come tessuto che gemma e ricuce.',
+      en: 'The idea of care as tissue that buds and sutures.',
+    },
   },
   social: {
     zone: 'social',
-    name: { it: 'Sala comune', en: 'Common room' },
-    palette: ['#a9e2d6', '#39ff88', '#1c6b5c', '#e8e4d8'],
-    items: [
-      { id: 'sofa', label: { it: 'Divano', en: 'Sofa' }, shape: 'sofa' },
-      { id: 'table', label: { it: 'Tavolo', en: 'Table' }, shape: 'table' },
-      { id: 'shelf', label: { it: 'Libreria', en: 'Bookshelf' }, shape: 'shelf' },
-      { id: 'rug', label: { it: 'Tappeto', en: 'Rug' }, shape: 'rug' },
-      { id: 'pendant', label: { it: 'Lampada a sospensione', en: 'Pendant light' }, shape: 'pendant' },
-    ],
+    metaphor: { it: 'Alleanza', en: 'Alliance' },
+    organ: 'colony',
+    idea: {
+      it: 'L’idea del vivere insieme come colonia di corpi collegati.',
+      en: 'The idea of living together as a colony of linked bodies.',
+    },
   },
+}
+
+export const ORGANISM_TEXTURES: Record<OrganismId, OrganismTexture> = {
+  embryo: 'cellular',
+  mycelium: 'filamentous',
+  coral: 'calcified',
+  jellyfish: 'membranous',
+  physarum: 'veinous',
+  flock: 'swarm',
+  river: 'flowing',
+  lichen: 'crust',
+  bacterium: 'capsular',
+}
+
+export interface HabitatOrganForm {
+  organ: OrganKind
+  texture: OrganismTexture
+  /** 0..1 organic vigour (metabolism + tissue). */
+  vigor: number
+  /** 0..1 opening of the organ (membrane + symbiosis). */
+  aperture: number
+  /** Breath period in seconds. */
+  breath: number
+  /** Deterministic seed for the generative placement. */
+  seed: number
+  units: number
+  filaments: number
+  pores: number
+}
+
+function organSeed(zone: HumanFunctionZone, organismId: OrganismId): number {
+  let hash = 0x811c9dc5
+  const text = `${zone}:${organismId}`
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i)
+    hash = Math.imul(hash, 0x01000193)
+  }
+  return hash >>> 0
+}
+
+/** The generative form of one habitat, for the current creature and parameters. */
+export function habitatOrganForm(
+  zone: HumanFunctionZone,
+  organismId: OrganismId,
+  parameters: CreatureParameters,
+  mapping: CreatureMapping,
+): HabitatOrganForm {
+  const spec = HABITAT_ORGANS[zone]
+  const vigor = clamp01(0.2 + parameters.metabolism * 0.4 + parameters.tissue * 0.35 + mapping.space.luminosity * 0.1)
+  const aperture = clamp01(0.12 + parameters.membrane * 0.48 + parameters.symbiosis * 0.35 + mapping.sound.stab * 0.1)
+  return {
+    organ: spec.organ,
+    texture: ORGANISM_TEXTURES[organismId],
+    vigor: round(vigor),
+    aperture: round(aperture),
+    breath: mapping.space.breathSeconds,
+    seed: organSeed(zone, organismId),
+    units: 4 + Math.round(parameters.tissue * 8 + parameters.growth * 6),
+    filaments: 12 + Math.round(parameters.growth * 18 + parameters.symbiosis * 10),
+    pores: 6 + Math.round(parameters.metabolism * 14 + parameters.regeneration * 6),
+  }
 }
 
 export interface StreetContext {
@@ -1158,4 +1220,26 @@ export function creatureComplexity(parameters: CreatureParameters, mapping: Crea
         mapping.sound.variation * 0.06,
     ),
   )
+}
+
+/* ------------------------------------------------------------------ */
+/* Disruptive performance acts                                         */
+/* ------------------------------------------------------------------ */
+
+/**
+ * A mouse-driven disruption: a sudden expressive act that perturbs the
+ * organism for a moment. Intensity decays from 1 to 0 in the app, so repeated
+ * clicks layer gestures over the live flow.
+ */
+export function applyDisruption(parameters: CreatureParameters, intensity: number): CreatureParameters {
+  const k = clamp01(intensity)
+  if (k <= 0) return parameters
+  return {
+    ...parameters,
+    irritability: clamp01(parameters.irritability + k * 0.5),
+    pulse: clamp01(parameters.pulse + k * 0.25),
+    membrane: clamp01(parameters.membrane + k * 0.3),
+    growth: clamp01(parameters.growth + k * 0.2),
+    regeneration: clamp01(parameters.regeneration - k * 0.15),
+  }
 }

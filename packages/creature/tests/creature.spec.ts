@@ -4,12 +4,15 @@ import {
   CROSS_ONTOLOGY,
   LIVING_FUNCTIONS,
   applyLivingFunction,
+  applyDisruption,
   CONDITION_SEQUENCE,
   applyCondition,
   FUNCTION_TEMPO_RANGES,
   GARDEN_REFERENCES,
-  HABITAT_INTERIORS,
   HABITAT_LAYOUTS,
+  HABITAT_ORGANS,
+  ORGANISM_TEXTURES,
+  habitatOrganForm,
   STREET_CONTEXT,
   streetProfile,
   cityMobility,
@@ -415,19 +418,34 @@ describe('mobility sound profile', () => {
 })
 
 describe('distinct habitats and MG Road street context', () => {
-  it('gives each human dimension its own interior', () => {
-    const zones: Array<keyof typeof HABITAT_INTERIORS> = ['nourishment', 'rest', 'care', 'social']
-    const names = new Set<string>()
+  it('renders the dimensions as generative organs, not furniture', () => {
+    const zones: Array<keyof typeof HABITAT_ORGANS> = ['nourishment', 'rest', 'care', 'social']
+    const metaphors = new Set<string>()
     for (const zone of zones) {
-      const interior = HABITAT_INTERIORS[zone]
-      expect(interior.items.length).toBeGreaterThanOrEqual(4)
-      names.add(interior.name.en)
+      expect(HABITAT_ORGANS[zone].metaphor.en.length).toBeGreaterThan(2)
+      expect(['cocoon', 'filter', 'bud', 'colony']).toContain(HABITAT_ORGANS[zone].organ)
+      metaphors.add(HABITAT_ORGANS[zone].metaphor.en)
     }
-    expect(names.size).toBe(4)
-    expect(HABITAT_INTERIORS.nourishment.items.some((i) => i.shape === 'stove')).toBe(true)
-    expect(HABITAT_INTERIORS.rest.items.some((i) => i.shape === 'bed')).toBe(true)
-    expect(HABITAT_INTERIORS.care.items.some((i) => i.shape === 'cradle')).toBe(true)
-    expect(HABITAT_INTERIORS.social.items.some((i) => i.shape === 'sofa')).toBe(true)
+    expect(metaphors.size).toBe(4)
+  })
+
+  it('gives every creature its own organic texture and form', () => {
+    const textures = new Set(Object.values(ORGANISM_TEXTURES))
+    expect(textures.size).toBeGreaterThanOrEqual(8)
+    const embryo = habitatOrganForm('rest', 'embryo', base, creatureMapping(base))
+    const mycelium = habitatOrganForm('rest', 'mycelium', base, creatureMapping(base))
+    expect(embryo.texture).toBe('cellular')
+    expect(mycelium.texture).toBe('filamentous')
+    expect(embryo.seed).not.toBe(mycelium.seed)
+  })
+
+  it('mutates the organ state with the creature parameters', () => {
+    const calm = habitatOrganForm('rest', 'embryo', { ...base, metabolism: 0.2, tissue: 0.2, membrane: 0.2, symbiosis: 0.2 }, creatureMapping(base))
+    const vivid = habitatOrganForm('rest', 'embryo', { ...base, metabolism: 0.9, tissue: 0.9, membrane: 0.9, symbiosis: 0.9 }, creatureMapping(base))
+    expect(vivid.vigor).toBeGreaterThan(calm.vigor)
+    expect(vivid.aperture).toBeGreaterThan(calm.aperture)
+    expect(vivid.units).toBeGreaterThan(calm.units)
+    expect(habitatOrganForm('rest', 'embryo', base, creatureMapping(base))).toEqual(habitatOrganForm('rest', 'embryo', base, creatureMapping(base)))
   })
 
   it('reads MG Road traffic deterministically and in range', () => {
@@ -466,5 +484,18 @@ describe('creature palette and hecticness', () => {
     expect(hecticValue).toBeGreaterThan(calmValue)
     expect(calmValue).toBeGreaterThanOrEqual(0)
     expect(hecticValue).toBeLessThanOrEqual(1)
+  })
+})
+
+describe('disruptive acts', () => {
+  it('perturbs the organism with intensity and decays to identity', () => {
+    const hit = applyDisruption(base, 1)
+    expect(hit.irritability).toBeGreaterThan(base.irritability)
+    expect(hit.pulse).toBeGreaterThan(base.pulse)
+    expect(hit.membrane).toBeGreaterThan(base.membrane)
+    expect(applyDisruption(base, 0)).toEqual(base)
+    const half = applyDisruption(base, 0.5)
+    expect(half.irritability).toBeGreaterThan(base.irritability)
+    expect(half.irritability).toBeLessThan(hit.irritability)
   })
 })
