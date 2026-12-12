@@ -68,3 +68,15 @@ Rigenerazione o Alleanza genera un **evento disruptive**.
   il flusso del soundscape si altera espressivamente insieme ai visuali (jitter, flash, HUD).
 - Il log nel HUD mostra gli eventi (`DISRUPT · Alleanza`, …); è un gesto di performance,
   reversibile e non distruttivo, pensato per alterare il flusso in tempo reale.
+
+## Strada come strumento: glitch variabili e linee di suono
+
+- **Anche la strada è suonabile**: un click su MG Road, sui veicoli o sugli edifici genera un
+  evento disruptive (flash, jitter e log nel HUD).
+- **Ogni glitch è diverso**: l'intensità (0.3–1), il numero di colpi (3–11), le altezze
+  microtonali (cents casuali, non sulla griglia), le durate e i filtri sono randomizzati a
+  ogni gesto; due disruption non sono mai uguali.
+- **Linee con il mouse**: attiva *Traccia linee* e trascina tra due punti/oggetti; la linea
+  resta sullo schermo e genera un **suono continuo microtonale** che deriva d'altezza in modo
+  casuale finché non premi *Pulisci*. Più linee = più voci continue; chiudere l'overlay ferma
+  tutti i suoni. La modalità disegno sospende l'orbita, così il gesto non muove la camera.

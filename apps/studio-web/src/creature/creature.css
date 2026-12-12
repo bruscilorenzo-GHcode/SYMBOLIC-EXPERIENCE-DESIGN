@@ -1054,3 +1054,49 @@ body.cr-space-open {
   background: radial-gradient(circle at 50% 50%, rgba(255, 45, 149, 0.4), transparent 65%);
   transition: opacity 0.12s linear;
 }
+
+.hsp3d-patchbar {
+  position: absolute;
+  top: 58px;
+  right: 58px;
+  z-index: 3;
+  display: flex;
+  gap: 6px;
+}
+
+.hsp3d-patchbar button {
+  padding: 6px 9px;
+  border: 1px solid #39ff88;
+  background: rgba(12, 6, 26, 0.62);
+  color: #39ff88;
+  font: 700 8px/1 'IBM Plex Mono', ui-monospace, monospace;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.hsp3d-patchbar button.is-active {
+  background: #39ff88;
+  color: #120a2a;
+}
+
+.hsp3d-lines {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.hsp3d-lines line {
+  filter: drop-shadow(0 0 3px currentColor);
+}
+
+.hsp3d-draw {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  cursor: crosshair;
+  touch-action: none;
+}

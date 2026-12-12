@@ -22,6 +22,7 @@ export class CreatureAudition {
   private clusterTimer: number | null = null
   private currentAccentRate = 0
   private currentClusterRate = 0
+  private patches = new Map<number, { osc: OscillatorNode; gain: GainNode; timer: number }>()
   private drumTimer: number | null = null
   private drumStep = 0
   private mapping: CreatureSoundMapping | null = null
@@ -94,28 +95,33 @@ export class CreatureAudition {
     if (!this.playing || !this.context || !this.musicGain || !this.mapping) return
     const context = this.context
     const mapping = this.mapping
-    const strength = Math.min(1, Math.max(0.2, level))
+    // Two disruptions are never the same: random intensity, count, pitches
+    // (microtonal, not on the semitone grid), timing and envelopes.
+    const strength = Math.min(1, Math.max(0.3, (0.4 + Math.random() * 0.6) * level))
     const now = context.currentTime
-    const tuning = mapping.tuningCents.length > 0 ? mapping.tuningCents : [0]
-    const count = 5 + Math.round(strength * 6)
+    const count = 3 + Math.round(Math.random() * 8)
     for (let i = 0; i < count; i++) {
-      const cents = tuning[Math.floor(Math.random() * tuning.length)] ?? 0
-      const hz = mapping.baseHz * (3 + (i % 2)) * 2 ** (cents / 1200)
+      const cents = Math.random() * 1200
+      const octave = 1 + Math.floor(Math.random() * 4)
+      const hz = mapping.baseHz * octave * 2 ** (cents / 1200)
       const osc = context.createOscillator()
       const gain = context.createGain()
       const band = context.createBiquadFilter()
       band.type = 'bandpass'
-      band.frequency.setValueAtTime(2600 + Math.random() * 3200, now)
-      band.frequency.exponentialRampToValueAtTime(1200 + Math.random() * 900, now + 0.12)
-      band.Q.value = 3.5
-      osc.type = i % 2 === 0 ? 'square' : 'triangle'
-      osc.frequency.setValueAtTime(hz, now)
-      gain.gain.setValueAtTime(0.0001, now + i * 0.022)
-      gain.gain.linearRampToValueAtTime(0.03 + strength * 0.07, now + i * 0.022 + 0.005)
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.022 + 0.08 + Math.random() * 0.07)
+      const start = now + Math.random() * 0.28
+      band.frequency.setValueAtTime(900 + Math.random() * 5200, start)
+      band.frequency.exponentialRampToValueAtTime(300 + Math.random() * 2000, start + 0.06 + Math.random() * 0.16)
+      band.Q.value = 2 + Math.random() * 8
+      osc.type = Math.random() > 0.5 ? 'square' : Math.random() > 0.5 ? 'triangle' : 'sawtooth'
+      osc.frequency.setValueAtTime(hz, start)
+      const level = 0.015 + Math.random() * (0.02 + strength * 0.09)
+      const decay = 0.03 + Math.random() * 0.16
+      gain.gain.setValueAtTime(0.0001, start)
+      gain.gain.linearRampToValueAtTime(level, start + 0.003 + Math.random() * 0.01)
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.02 + decay)
       osc.connect(band).connect(gain).connect(this.musicGain)
-      osc.start(now + i * 0.022)
-      osc.stop(now + i * 0.022 + 0.2)
+      osc.start(start)
+      osc.stop(start + 0.04 + decay + 0.05)
     }
     const noise = context.createBufferSource()
     const buffer = context.createBuffer(1, Math.floor(context.sampleRate * 0.18), context.sampleRate)
@@ -132,6 +138,53 @@ export class CreatureAudition {
     noise.connect(band).connect(gain).connect(this.musicGain)
     noise.start(now)
     this.filter?.frequency.setTargetAtTime(500 + strength * 1400, now, 0.05)
+  }
+
+  /**
+   * A drawn line between two objects becomes a continuous microtonal voice,
+   * its pitch drifting randomly and continuously until the line is cleared.
+   */
+  startPatch(id: number): void {
+    if (!this.playing || !this.context || !this.musicGain || !this.mapping) return
+    if (this.patches.has(id)) return
+    const context = this.context
+    const mapping = this.mapping
+    const osc = context.createOscillator()
+    osc.type = Math.random() > 0.5 ? 'sine' : 'triangle'
+    const cents = Math.random() * 1200
+    const octave = 1.5 + Math.random() * 3
+    osc.frequency.value = mapping.baseHz * octave * 2 ** (cents / 1200)
+    const gain = context.createGain()
+    gain.gain.value = 0
+    osc.connect(gain).connect(this.musicGain)
+    osc.start()
+    gain.gain.linearRampToValueAtTime(0.018 + Math.random() * 0.035, context.currentTime + 0.5)
+    const timer = window.setInterval(() => {
+      if (!this.context || !this.patches.has(id)) return
+      const t = this.context.currentTime
+      const step = 2 ** ((Math.random() * 500 - 250) / 1200)
+      osc.frequency.setTargetAtTime(Math.max(20, Math.min(9000, osc.frequency.value * step)), t, 0.12)
+    }, 320 + Math.random() * 520)
+    this.patches.set(id, { osc, gain, timer })
+  }
+
+  stopPatch(id: number): void {
+    const patch = this.patches.get(id)
+    if (!patch || !this.context) return
+    patch.gain.gain.setTargetAtTime(0, this.context.currentTime, 0.12)
+    window.clearInterval(patch.timer)
+    window.setTimeout(() => {
+      try {
+        patch.osc.stop()
+      } catch {
+        // already stopped
+      }
+    }, 400)
+    this.patches.delete(id)
+  }
+
+  stopAllPatches(): void {
+    for (const id of [...this.patches.keys()]) this.stopPatch(id)
   }
 
   update(mapping: CreatureSoundMapping): void {
@@ -176,6 +229,7 @@ export class CreatureAudition {
     if (this.glitchTimer !== null) window.clearTimeout(this.glitchTimer)
     if (this.accentTimer !== null) window.clearTimeout(this.accentTimer)
     if (this.clusterTimer !== null) window.clearTimeout(this.clusterTimer)
+    this.stopAllPatches()
     if (this.drumTimer !== null) window.clearInterval(this.drumTimer)
     this.glitchTimer = null
     this.accentTimer = null

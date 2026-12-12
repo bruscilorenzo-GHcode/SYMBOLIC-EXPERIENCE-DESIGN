@@ -146,9 +146,40 @@ export function CreatureView() {
   }, [])
 
   const triggerDisrupt = (zone: HumanFunctionZone): void => {
-    setDisruptLevel(1)
+    const level = 0.6 + Math.random() * 0.4
+    setDisruptLevel(level)
     setLastDisrupt({ zone, id: Date.now() })
-    audition.current?.disrupt(1)
+    audition.current?.disrupt(level)
+  }
+
+  const triggerStreetDisrupt = (_label: string): void => {
+    const level = 0.5 + Math.random() * 0.5
+    setDisruptLevel(level)
+    setLastDisrupt({ zone: 'social', id: Date.now() })
+    audition.current?.disrupt(level)
+  }
+
+  const startPatch = async (seed: number): Promise<void> => {
+    if (!audition.current || !playing) {
+      try {
+        const engine = audition.current ?? new CreatureAudition()
+        audition.current = engine
+        await engine.start(mapping.sound)
+        setPlaying(true)
+      } catch {
+        return
+      }
+    }
+    audition.current?.startPatch(seed)
+  }
+
+  const clearPatches = (): void => {
+    audition.current?.stopAllPatches()
+  }
+
+  const closeSpace = (): void => {
+    clearPatches()
+    setSpaceOpen(false)
   }
 
   // The app shell locks body scrolling; this window is taller than the
@@ -592,7 +623,10 @@ export function CreatureView() {
           disruptLevel={disruptLevel}
           lastDisrupt={lastDisrupt}
           onDisrupt={triggerDisrupt}
-          onClose={() => setSpaceOpen(false)}
+          onStreetDisrupt={triggerStreetDisrupt}
+          onPatch={(seed) => void startPatch(seed)}
+          onClearPatches={clearPatches}
+          onClose={closeSpace}
         />
       ) : null}
       <footer className="sys-credit">

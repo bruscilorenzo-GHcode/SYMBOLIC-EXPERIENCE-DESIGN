@@ -51,6 +51,9 @@ interface SpaceProps {
   disruptLevel?: number
   lastDisrupt?: { zone: HumanFunctionZone; id: number } | null
   onDisrupt?: (zone: HumanFunctionZone) => void
+  onStreetDisrupt?: (label: string) => void
+  onPatch?: (seed: number) => void
+  onClearPatches?: () => void
 }
 
 const ROOM_POS: Record<HumanFunctionZone, [number, number]> = {
@@ -67,6 +70,10 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
   const [habitatPreset, setHabitatPreset] = useState<HabitatPreset>('outside')
   const [streetPreset, setStreetPreset] = useState<StreetPreset>('human')
   const [events, setEvents] = useState<string[]>([])
+  const [patchMode, setPatchMode] = useState(false)
+  const [lines, setLines] = useState<Array<{ id: number; x1: number; y1: number; x2: number; y2: number }>>([])
+  const [drawing, setDrawing] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null)
+  const patchCounter = useRef(0)
   const cancelRig = useRef(false)
   const palette = useMemo(() => creaturePalette(space.parameters, space.mapping, space.functionId), [space.parameters, space.mapping, space.functionId])
   const complexity = useMemo(() => creatureComplexity(space.parameters, space.mapping), [space.parameters, space.mapping])
@@ -84,8 +91,9 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
     return () => {
       window.removeEventListener('keydown', onKey)
       document.body.classList.remove('cr-space-open')
+      space.onClearPatches?.()
     }
-  }, [onClose])
+  }, [onClose, space.onClearPatches])
 
   const handleDisrupt = (zone: HumanFunctionZone): void => {
     space.onDisrupt?.(zone)
@@ -95,6 +103,37 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
   const switchVariant = (next: Variant): void => {
     cancelRig.current = false
     setVariant(next)
+    setLines([])
+    setDrawing(null)
+    setPatchMode(false)
+    space.onClearPatches?.()
+  }
+
+  const handleStreet = (label: string): void => {
+    space.onStreetDisrupt?.(label)
+    setEvents((previous) => [`DISRUPT · MG Road · ${label}`, ...previous].slice(0, 3))
+  }
+
+  const finishPatch = (): void => {
+    if (!drawing) return
+    const dx = drawing.x2 - drawing.x1
+    const dy = drawing.y2 - drawing.y1
+    if (Math.hypot(dx, dy) < 14) {
+      setDrawing(null)
+      return
+    }
+    patchCounter.current += 1
+    const id = patchCounter.current
+    setLines((previous) => [...previous, { id, ...drawing }])
+    setEvents((previous) => [`PATCH ${String(id).padStart(2, '0')} · ${t('suono continuo', 'continuous tone')}`, ...previous].slice(0, 3))
+    space.onPatch?.(Date.now() + id)
+    setDrawing(null)
+  }
+
+  const clearLines = (): void => {
+    setLines([])
+    setDrawing(null)
+    space.onClearPatches?.()
   }
 
   const changeHabitatPreset = (next: HabitatPreset): void => {
@@ -139,10 +178,12 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
               palette={palette}
               complexity={complexity}
               conditionId={space.conditionId}
+              onInterfere={handleStreet}
             />
           )}
           <OrbitControls
             makeDefault
+            enabled={!patchMode}
             enablePan
             enableDamping={false}
             minDistance={variant === 'street' ? 1.5 : 1.2}
@@ -163,6 +204,44 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
           />
         </Canvas>
 
+        <svg className="hsp3d-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          {lines.map((line, index) => (
+            <line
+              key={line.id}
+              x1={line.x1}
+              y1={line.y1}
+              x2={line.x2}
+              y2={line.y2}
+              stroke={palette.accents[index % palette.accents.length]}
+              strokeWidth="0.35"
+              strokeDasharray="1.2 0.8"
+            />
+          ))}
+          {drawing ? (
+            <line x1={drawing.x1} y1={drawing.y1} x2={drawing.x2} y2={drawing.y2} stroke={palette.accents[0]} strokeWidth="0.35" />
+          ) : null}
+        </svg>
+        {patchMode ? (
+          <div
+            className="hsp3d-draw"
+            onPointerDown={(event) => {
+              const rect = event.currentTarget.getBoundingClientRect()
+              const x = ((event.clientX - rect.left) / rect.width) * 100
+              const y = ((event.clientY - rect.top) / rect.height) * 100
+              event.currentTarget.setPointerCapture(event.pointerId)
+              setDrawing({ x1: x, y1: y, x2: x, y2: y })
+            }}
+            onPointerMove={(event) => {
+              if (!drawing) return
+              const rect = event.currentTarget.getBoundingClientRect()
+              const x = ((event.clientX - rect.left) / rect.width) * 100
+              const y = ((event.clientY - rect.top) / rect.height) * 100
+              setDrawing({ ...drawing, x2: x, y2: y })
+            }}
+            onPointerUp={finishPatch}
+            onPointerCancel={() => setDrawing(null)}
+          />
+        ) : null}
         <div className="hsp3d-hud">
           {variant === 'habitat' ? (
             <>
@@ -201,6 +280,9 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
               <p className="hsp3d-small">
                 {t('angolo di attenzione', 'attention angle')} {profile.angleDeg}° · stab {Math.round(space.mapping.sound.stab * 100)}% · {space.mapping.sound.tempoBpm} BPM
               </p>
+              <ul className="hsp3d-events">
+                {events.length === 0 ? <li>{t('Clicca strada o veicoli: glitch disruptive', 'Click street or vehicles: disruptive glitch')}</li> : events.map((event, index) => <li key={`${event}-${index}`}>{event}</li>)}
+              </ul>
             </>
           )}
         </div>
@@ -211,6 +293,15 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
           </button>
           <button type="button" className={variant === 'street' ? 'is-active' : ''} onClick={() => switchVariant('street')}>
             {t('Strada MG Road', 'MG Road street')}
+          </button>
+        </div>
+
+        <div className="hsp3d-patchbar" role="group" aria-label={t('Linee e glitch', 'Lines and glitch')}>
+          <button type="button" className={patchMode ? 'is-active' : ''} onClick={() => setPatchMode((value) => !value)}>
+            {patchMode ? t('Traccia: ON', 'Draw: ON') : t('Traccia linee', 'Draw lines')}
+          </button>
+          <button type="button" onClick={clearLines}>
+            {t('Pulisci', 'Clear')}
           </button>
         </div>
 
@@ -231,7 +322,7 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
         <div className="hsp3d-disrupt" style={{ opacity: (space.disruptLevel ?? 0) * 0.35 }} aria-hidden="true" />
         <p className="hsp3d-hint">
           {t(
-            'Trascina per esplorare · il punto di vista resta dove lo lasci · colori e frenesia seguono la creatura · ESC per chiudere',
+            'Trascina per esplorare · clicca organi o strada per un glitch · Traccia linee per suoni continui · ESC per chiudere',
             'Drag to explore · the view stays where you leave it · colours and hecticness follow the creature · ESC to close',
           )}
         </p>
@@ -725,6 +816,7 @@ function StreetScene({
   palette,
   complexity,
   conditionId,
+  onInterfere,
 }: {
   mapping: CreatureMapping
   mobility: CityMobilityMapping
@@ -732,6 +824,7 @@ function StreetScene({
   palette: CreaturePalette
   complexity: number
   conditionId: ConditionId | null
+  onInterfere: (label: string) => void
 }) {
   const roadRef = useRef<THREE.Group>(null)
   const human = useRef<THREE.Group>(null)
@@ -772,12 +865,26 @@ function StreetScene({
 
   return (
     <group>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 0]}>
+      <mesh
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[0, -0.02, 0]}
+        onClick={(event) => {
+          event.stopPropagation()
+          onInterfere('street')
+        }}
+      >
         <planeGeometry args={[22, 42]} />
         <meshBasicMaterial color="#15132b" />
       </mesh>
       {/* road */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]}>
+      <mesh
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[0, 0, 0]}
+        onClick={(event) => {
+          event.stopPropagation()
+          onInterfere('MG Road')
+        }}
+      >
         <planeGeometry args={[6.4, 40]} />
         <meshBasicMaterial color="#26223f" />
       </mesh>
@@ -800,7 +907,14 @@ function StreetScene({
         const z = -16 + (i / 14) * 32 + 1
         const h = 1.5 + ((i * 7) % 5) * 0.7
         return (
-          <group key={i} position={[side + (i % 2 === 0 ? -0.6 : 0.6), 0, z]}>
+          <group
+            key={i}
+            position={[side + (i % 2 === 0 ? -0.6 : 0.6), 0, z]}
+            onClick={(event) => {
+              event.stopPropagation()
+              onInterfere('building')
+            }}
+          >
             <mesh position={[0, h / 2, 0]}>
               <boxGeometry args={[2.2, h, 2.2]} />
               <meshBasicMaterial color={palette.rooms[i % palette.rooms.length]} wireframe={i % 3 === 0} transparent opacity={0.85} />
@@ -826,7 +940,15 @@ function StreetScene({
       {/* vehicles */}
       <group ref={roadRef}>
         {vehicles.map((vehicle, i) => (
-          <Vehicle key={i} type={vehicle.type} palette={palette} conditionId={conditionId} />
+          <group
+            key={i}
+            onClick={(event) => {
+              event.stopPropagation()
+              onInterfere(vehicle.type)
+            }}
+          >
+            <Vehicle type={vehicle.type} palette={palette} conditionId={conditionId} />
+          </group>
         ))}
       </group>
       <group ref={human} position={[0, 0, 0]}>
