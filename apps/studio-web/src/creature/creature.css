@@ -1,7 +1,8 @@
 .cr-shell {
   display: flex;
   flex-direction: column;
-  height: 100dvh;
+  height: auto;
+  min-height: 100dvh;
   background: #08090b;
   color: #e9ecef;
   font-family: 'Archivo', 'Helvetica Neue', Arial, sans-serif;
@@ -16,9 +17,9 @@
 
 .cr-body {
   flex: 1;
-  min-height: 0;
+  min-height: 80vh;
   display: grid;
-  grid-template-columns: minmax(280px, 320px) minmax(0, 1fr) minmax(280px, 330px);
+  grid-template-columns: minmax(250px, 270px) minmax(0, 1fr) minmax(250px, 280px);
 }
 
 .cr-eyebrow {
@@ -31,6 +32,7 @@
 
 .cr-rail {
   min-height: 0;
+  max-height: 80vh;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -167,7 +169,7 @@
 
 .cr-stage {
   min-width: 0;
-  min-height: 0;
+  min-height: 80vh;
   display: flex;
   flex-direction: column;
   padding: 16px 16px 12px;
@@ -196,7 +198,7 @@
 .cr-field {
   position: relative;
   flex: 1;
-  min-height: 0;
+  min-height: 62vh;
   border: 1px solid rgba(233, 236, 239, 0.14);
   overflow: hidden;
 }
@@ -227,6 +229,7 @@
 
 .cr-readout {
   min-height: 0;
+  max-height: 80vh;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -687,8 +690,8 @@
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px 16px 8px;
+  gap: 10px;
+  padding: 14px 18px 12px;
   border-top: 1px solid rgba(233, 236, 239, 0.14);
   background: #0a0c0e;
 }
@@ -708,13 +711,13 @@
 
 .cr-ambit-body {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 280px;
-  gap: 10px;
+  grid-template-columns: minmax(0, 1fr) 330px;
+  gap: 12px;
   min-height: 0;
 }
 
 .cr-ambit-canvas {
-  height: 260px;
+  height: 430px;
   border: 1px solid rgba(233, 236, 239, 0.14);
   overflow: hidden;
 }
@@ -745,10 +748,10 @@
   display: flex;
   justify-content: space-between;
   gap: 6px;
-  padding: 4px 6px;
+  padding: 6px 8px;
   border: 1px solid rgba(233, 236, 239, 0.12);
-  font: 400 8px/1 'IBM Plex Mono', ui-monospace, monospace;
-  color: rgba(233, 236, 239, 0.6);
+  font: 400 9px/1 'IBM Plex Mono', ui-monospace, monospace;
+  color: rgba(233, 236, 239, 0.62);
 }
 
 .cr-ambit-zones li.is-active {
@@ -763,7 +766,7 @@
 
 .cr-ambit-ref {
   margin: 0;
-  font-size: 9px;
+  font-size: 10px;
   line-height: 1.5;
   color: rgba(233, 236, 239, 0.5);
 }
@@ -784,5 +787,31 @@
 
   .cr-ambit-side {
     display: none;
+  }
+}
+
+.cr-ambit-city {
+  height: 430px;
+  border: 1px solid rgba(233, 236, 239, 0.14);
+  overflow: hidden;
+}
+
+.cr-ambit-city .cr-city-field {
+  height: 100%;
+}
+
+@media (max-width: 1000px) {
+  .cr-body {
+    grid-template-columns: 1fr;
+    min-height: 0;
+  }
+
+  .cr-rail,
+  .cr-readout {
+    max-height: none;
+  }
+
+  .cr-stage {
+    min-height: 70vh;
   }
 }

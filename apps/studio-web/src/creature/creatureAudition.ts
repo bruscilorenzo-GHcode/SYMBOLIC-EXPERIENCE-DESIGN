@@ -19,7 +19,9 @@ export class CreatureAudition {
   private musicGain: GainNode | null = null
   private glitchTimer: number | null = null
   private accentTimer: number | null = null
+  private clusterTimer: number | null = null
   private currentAccentRate = 0
+  private currentClusterRate = 0
   private drumTimer: number | null = null
   private drumStep = 0
   private mapping: CreatureSoundMapping | null = null
@@ -80,6 +82,7 @@ export class CreatureAudition {
     master.gain.linearRampToValueAtTime(0.7, context.currentTime + 1.8)
     this.scheduleGlitch()
     this.scheduleAccent()
+    this.scheduleClusters()
     this.scheduleDrums()
   }
 
@@ -108,6 +111,13 @@ export class CreatureAudition {
         this.currentAccentRate = mapping.accentRate
         this.scheduleAccent()
       }
+      // Mobility clusters: stabs fire in bursts, not as a steady line.
+      if (Math.abs(mapping.clusterRate - this.currentClusterRate) >= 0.25) {
+        if (this.clusterTimer !== null) window.clearTimeout(this.clusterTimer)
+        this.clusterTimer = null
+        this.currentClusterRate = mapping.clusterRate
+        this.scheduleClusters()
+      }
     }
   }
 
@@ -117,9 +127,11 @@ export class CreatureAudition {
     this.playing = false
     if (this.glitchTimer !== null) window.clearTimeout(this.glitchTimer)
     if (this.accentTimer !== null) window.clearTimeout(this.accentTimer)
+    if (this.clusterTimer !== null) window.clearTimeout(this.clusterTimer)
     if (this.drumTimer !== null) window.clearInterval(this.drumTimer)
     this.glitchTimer = null
     this.accentTimer = null
+    this.clusterTimer = null
     this.drumTimer = null
     this.master?.gain.setTargetAtTime(0, context.currentTime, 0.2)
     const voices = this.voices
@@ -239,6 +251,9 @@ export class CreatureAudition {
     if (drop && step === 14 && Math.random() < mapping.variation * 0.5) {
       this.glitchSnare(level * 0.5)
     }
+    if (mapping.stab > 0.55 && (step === 13 || step === 15) && Math.random() < mapping.stab * 0.6) {
+      this.hat(level * 0.45)
+    }
   }
 
   /**
@@ -267,6 +282,45 @@ export class CreatureAudition {
     this.currentAccentRate = mapping.accentRate
     const interval = 1000 / Math.max(0.1, 0.25 + mapping.accentRate * 4)
     this.accentTimer = window.setTimeout(() => this.scheduleAccent(), interval * (0.6 + Math.random() * 0.8))
+  }
+
+  /**
+   * Mobility clusters: bursts of short microtonal stabs (staccato), a much
+   * more clustered result than the indoor/landscape ambience.
+   */
+  private scheduleClusters(): void {
+    if (!this.playing || !this.context || !this.musicGain || !this.mapping) return
+    const mapping = this.mapping
+    const context = this.context
+    const size = Math.max(2, Math.min(8, mapping.clusterSize))
+    const spread = 40 + mapping.stab * 220
+    for (let i = 0; i < size; i++) {
+      const delay = (i / size) * spread + Math.random() * 18
+      window.setTimeout(() => {
+        if (!this.playing || !this.context || !this.musicGain || !this.mapping) return
+        const tuning = this.mapping.tuningCents
+        const cents = tuning[Math.floor(Math.random() * Math.max(1, tuning.length))] ?? 0
+        const hz = this.mapping.baseHz * 3 * 2 ** (cents / 1200)
+        const now = this.context.currentTime
+        const osc = this.context.createOscillator()
+        const gain = this.context.createGain()
+        const filter = this.context.createBiquadFilter()
+        filter.type = 'bandpass'
+        filter.frequency.setValueAtTime(2200 + Math.random() * 3000, now)
+        filter.frequency.exponentialRampToValueAtTime(900 + Math.random() * 800, now + 0.07)
+        filter.Q.value = 3
+        osc.type = Math.random() > 0.5 ? 'triangle' : 'square'
+        osc.frequency.setValueAtTime(hz, now)
+        gain.gain.setValueAtTime(0.0001, now)
+        gain.gain.linearRampToValueAtTime(0.02 + this.mapping.stab * 0.05, now + 0.004)
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.05 + Math.random() * 0.05)
+        osc.connect(filter).connect(gain).connect(this.musicGain)
+        osc.start(now)
+        osc.stop(now + 0.12)
+      }, delay)
+    }
+    const interval = 1000 / Math.max(0.1, mapping.clusterRate)
+    this.clusterTimer = window.setTimeout(() => this.scheduleClusters(), interval * (0.7 + Math.random() * 0.6))
   }
 
   private clap(level: number): void {

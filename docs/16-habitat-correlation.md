@@ -26,3 +26,16 @@ La banda usa gli stessi parametri della Living Creature: organismo, funzione vit
 condizione metaforica, lettura EDM e soundscape. Il morphing avanza **al ritmo del tempo
 (BPM)** e respira con la stanza; selezionando una funzione cambia il campo e la vitalità
 della dimensione corrispondente. Nessun dato reale: correlazioni parametriche reversibili.
+
+## Due scenari sonori: habitat/paesaggio e mobilità
+
+Il tab della banda sceglie anche il carattere musicale:
+
+- **Habitat / paesaggio** — ambienza indoor: droni stabili, cluster quasi assenti (0.06–0.4/s),
+  stab basso, eventi legati e respiro lungo.
+- **Città / mobilità** — risultato a **cluster**: raffiche di stab microtonali brevi
+  (0.6–3.6 cluster/s, 3–8 colpi per cluster), stab alto, droni ridotti, hat più fitti,
+  sidechain più marcato. È la differenza sostanziale rispetto alla dimensione indoor.
+
+La commutazione tra i due tab riscrive la lettura (cluster/s × size, stab) e l'audio in tempo
+reale; lo scenario entra nella stessa catena parametri → spazio → suono.

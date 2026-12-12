@@ -101,9 +101,10 @@ export function CreatureView() {
     [evolving, morphed, evolution.condition, evolution.phase],
   )
   const edmTendency = evolving ? conditionEdm(evolution.condition, evolution.phase) : edm
+  const scenario = panel === 'city' ? 'mobility' : 'habitat'
   const mapping = useMemo(
-    () => creatureMapping(conditioned, { edmTendency, functionId }),
-    [conditioned, edmTendency, functionId],
+    () => creatureMapping(conditioned, { edmTendency, functionId, scenario }),
+    [conditioned, edmTendency, functionId, scenario],
   )
   const mobility = useMemo(() => cityMobility(mapping, functionId), [mapping, functionId])
   const impact = useMemo(() => habitatImpact(conditioned, mapping), [conditioned, mapping])
@@ -295,20 +296,20 @@ export function CreatureView() {
             <input type="range" min={0} max={1} step={0.01} value={edm} onChange={(event) => setEdm(Number(event.target.value))} />
             <small>{t('misura, non tono: struttura ritmica, energia, sidechain', 'measure, not key: rhythmic structure, energy, sidechain')}</small>
           </label>
-          <p className="cr-eyebrow">{t('Organismo (base)', 'Organism (base)')}</p>
+          <p className="cr-eyebrow">{t('Parametri effettivi · organismo + funzione + condizione', 'Effective parameters · organism + function + condition')}</p>
           <div className="cr-sliders">
             {CREATURE_PARAMETERS.map((spec) => (
               <label key={spec.id} className="cr-slider">
                 <span>
                   <b>{pick(spec.label)}</b>
-                  <em>{Math.round(parameters[spec.id] * 100)}</em>
+                  <em>{Math.round(conditioned[spec.id] * 100)}</em>
                 </span>
                 <input
                   type="range"
                   min={0}
                   max={1}
                   step={0.01}
-                  value={parameters[spec.id]}
+                  value={conditioned[spec.id]}
                   onChange={(event) => setParameter(spec.id, Number(event.target.value))}
                 />
                 <small>
@@ -352,46 +353,6 @@ export function CreatureView() {
             {evolving ? <> × <b style={{ color: condition.color }}>{pick(condition.label)}</b></> : null}
             {' · '}{t('habitat', 'habitat')} {Math.round(impact.comfort * 100)}%
           </p>
-          <div className="cr-city">
-            <div className="cr-city-head">
-              <div className="cr-tabs" role="group" aria-label={t('Caso applicativo', 'Use case')}>
-                <button type="button" aria-pressed={panel === 'habitat'} className={panel === 'habitat' ? 'is-active' : ''} onClick={() => setPanel('habitat')}>
-                  {t('Habitat / funzioni umane', 'Habitat / human functions')}
-                </button>
-                <button type="button" aria-pressed={panel === 'city'} className={panel === 'city' ? 'is-active' : ''} onClick={() => setPanel('city')}>
-                  {t('Città / mobilità', 'City / mobility')}
-                </button>
-              </div>
-              <span>{panel === 'habitat' ? t('La creatura preme sui quattro layout delle funzioni di base.', 'The creature presses on the four layouts of the basic functions.') : pick(organism.cityRole)}</span>
-            </div>
-            {panel === 'habitat' ? (
-              <>
-                <HabitatOverlay parameters={morphed} mapping={mapping} impact={impact} functionId={functionId} lang={lang} />
-                <ul className="cr-mobility">
-                  {HUMAN_FUNCTION_ZONES.map((zone) => (
-                    <li key={zone.id} className={zone.functionId === functionId ? 'is-active' : ''}>
-                      <span>{pick(zone.label)}</span><b>{pct(impact.zones[zone.id])}</b>
-                    </li>
-                  ))}
-                  <li><span>{t('Comfort', 'Comfort')}</span><b>{pct(impact.comfort)}</b></li>
-                  <li><span>{t('Privacy', 'Privacy')}</span><b>{pct(impact.privacy)}</b></li>
-                  <li><span>{t('Condivisione', 'Sharing')}</span><b>{pct(impact.sharing)}</b></li>
-                </ul>
-              </>
-            ) : (
-              <>
-                <CityMobilityField mapping={mapping} mobility={mobility} functionId={functionId} />
-                <ul className="cr-mobility">
-                  <li><span>{t('Portata', 'Throughput')}</span><b>{pct(mobility.throughput)}</b></li>
-                  <li><span>{t('Condivisione', 'Sharing')}</span><b>{pct(mobility.sharing)}</b></li>
-                  <li><span>{t('Resilienza', 'Resilience')}</span><b>{pct(mobility.resilience)}</b></li>
-                  <li><span>{t('Attesa', 'Wait')}</span><b>{mobility.waitSeconds}s</b></li>
-                  <li><span>{t('Energia/viaggio', 'Energy/trip')}</span><b>{pct(mobility.energyPerTrip)}</b></li>
-                  <li><span>{t('Copertura', 'Coverage')}</span><b>{pct(mobility.coverage)}</b></li>
-                </ul>
-              </>
-            )}
-          </div>
           <p className="cr-stage-note">
             {t(
               'Il corpo respira: la membrana si apre, il tessuto si addensa, il glitch è un riflesso. La funzione vitale domina il tempo (dormire 40–60, nutrirsi 70–80, riprodursi 90–110, alleanze 110–130) con accenti microtonali e droni stabili; nessuna regola armonica.',
@@ -411,6 +372,14 @@ export function CreatureView() {
           <p className="cr-eyebrow">{t('Funzione in corso', 'Current function')}</p>
           <p className="cr-function-now">
             <b>{pick(livingFunction.label)}</b> — {pick(livingFunction.verb)} · {Math.round(functionIntensity * 100)}%
+          </p>
+          <p className="cr-eyebrow">{t('Scenario sonoro', 'Sound scenario')}</p>
+          <p className="cr-function-now">
+            <b>{scenario === 'mobility' ? t('Mobilità', 'Mobility') : t('Habitat / paesaggio', 'Habitat / landscape')}</b>
+            {' · '}
+            {t('cluster', 'clusters')} {mapping.sound.clusterRate.toFixed(1)}/s × {mapping.sound.clusterSize}
+            {' · '}
+            {t('stab', 'stab')} {pct(mapping.sound.stab)}
           </p>
           <p className="cr-eyebrow">{t('Spazio', 'Space')}</p>
           <dl className="cr-grid">
@@ -441,6 +410,8 @@ export function CreatureView() {
             <div><dt>Sidechain</dt><dd>{pct(mapping.sound.sidechain)}</dd></div>
             <div><dt>{t('Accenti', 'Accents')}</dt><dd>{pct(mapping.sound.accentRate)}</dd></div>
             <div><dt>{t('Droni stabili', 'Stable drones')}</dt><dd>{pct(mapping.sound.droneStability)}</dd></div>
+            <div><dt>{t('Cluster', 'Clusters')}</dt><dd>{mapping.sound.clusterRate.toFixed(1)}/s · {mapping.sound.clusterSize}</dd></div>
+            <div><dt>Stab</dt><dd>{pct(mapping.sound.stab)}</dd></div>
             <div><dt>{pick(SOUND_LABELS.breath!)}</dt><dd>{mapping.sound.breathSeconds.toFixed(1)} s</dd></div>
           </dl>
 
@@ -496,33 +467,65 @@ export function CreatureView() {
       </div>
       <section className="cr-ambit" aria-label={t('Habitat come ambito della vitalità abitativa', 'Habitat as the field of habitat vitality')}>
         <div className="cr-ambit-head">
-          <p className="cr-eyebrow">Habitat · {t('la creatura come ambito della vitalità abitativa', 'the creature as the field of habitat vitality')}</p>
-          <span>{pick(bestLayout.label)} × {pick(bestGarden.label)} · {t('morphing', 'morphing')} {Math.round(habitatMorph * 100)}%</span>
+          <div className="cr-tabs" role="group" aria-label={t('Visualizzazione', 'Visualization')}>
+            <button type="button" aria-pressed={panel === 'habitat'} className={panel === 'habitat' ? 'is-active' : ''} onClick={() => setPanel('habitat')}>
+              {t('Habitat / ambito', 'Habitat / field')}
+            </button>
+            <button type="button" aria-pressed={panel === 'city'} className={panel === 'city' ? 'is-active' : ''} onClick={() => setPanel('city')}>
+              {t('Città / mobilità', 'City / mobility')}
+            </button>
+          </div>
+          <span>
+            {panel === 'habitat'
+              ? `${pick(bestLayout.label)} × ${pick(bestGarden.label)} · ${t('morphing', 'morphing')} ${Math.round(habitatMorph * 100)}%`
+              : `${pick(organism.cityRole)} · ${t('cluster', 'clusters')} ${mapping.sound.clusterRate.toFixed(1)}/s × ${mapping.sound.clusterSize} · ${t('stab', 'stab')} ${pct(mapping.sound.stab)}`}
+          </span>
         </div>
         <div className="cr-ambit-body">
-          <HabitatMorphCanvas
-            mapping={mapping}
-            correlation={correlation}
-            layoutId={bestLayout.id}
-            gardenId={bestGarden.id}
-            organismId={organismId}
-            functionId={functionId}
-            impact={impact}
-            morph={habitatMorph}
-            playing={playing}
-          />
-          <aside className="cr-ambit-side">
-            <ul className="cr-ambit-zones">
-              {HUMAN_FUNCTION_ZONES.map((zone) => (
-                <li key={zone.id} className={zone.functionId === functionId ? 'is-active' : ''}>
-                  <span>{pick(zone.label)}</span>
-                  <b>{pct(impact.zones[zone.id])}</b>
-                </li>
-              ))}
-            </ul>
-            <p className="cr-ambit-ref"><strong>{pick(bestLayout.author)}</strong> — {pick(bestLayout.reference)}</p>
-            <p className="cr-ambit-ref"><strong>{pick(bestGarden.author)}</strong> — {pick(bestGarden.summary)}</p>
-          </aside>
+          {panel === 'habitat' ? (
+            <>
+              <HabitatMorphCanvas
+                mapping={mapping}
+                correlation={correlation}
+                layoutId={bestLayout.id}
+                gardenId={bestGarden.id}
+                organismId={organismId}
+                functionId={functionId}
+                impact={impact}
+                morph={habitatMorph}
+                playing={playing}
+              />
+              <aside className="cr-ambit-side">
+                <ul className="cr-ambit-zones">
+                  {HUMAN_FUNCTION_ZONES.map((zone) => (
+                    <li key={zone.id} className={zone.functionId === functionId ? 'is-active' : ''}>
+                      <span>{pick(zone.label)}</span>
+                      <b>{pct(impact.zones[zone.id])}</b>
+                    </li>
+                  ))}
+                </ul>
+                <p className="cr-ambit-ref"><strong>{pick(bestLayout.author)}</strong> — {pick(bestLayout.reference)}</p>
+                <p className="cr-ambit-ref"><strong>{pick(bestGarden.author)}</strong> — {pick(bestGarden.summary)}</p>
+              </aside>
+            </>
+          ) : (
+            <>
+              <div className="cr-ambit-city">
+                <CityMobilityField mapping={mapping} mobility={mobility} functionId={functionId} />
+              </div>
+              <aside className="cr-ambit-side">
+                <ul className="cr-ambit-zones">
+                  <li><span>{t('Portata', 'Throughput')}</span><b>{pct(mobility.throughput)}</b></li>
+                  <li><span>{t('Condivisione', 'Sharing')}</span><b>{pct(mobility.sharing)}</b></li>
+                  <li><span>{t('Resilienza', 'Resilience')}</span><b>{pct(mobility.resilience)}</b></li>
+                  <li><span>{t('Attesa', 'Wait')}</span><b>{mobility.waitSeconds}s</b></li>
+                  <li><span>{t('Energia/viaggio', 'Energy/trip')}</span><b>{pct(mobility.energyPerTrip)}</b></li>
+                  <li><span>{t('Copertura', 'Coverage')}</span><b>{pct(mobility.coverage)}</b></li>
+                </ul>
+                <p className="cr-ambit-ref">{pick(organism.cityRole)}</p>
+              </aside>
+            </>
+          )}
         </div>
       </section>
       <footer className="sys-credit">

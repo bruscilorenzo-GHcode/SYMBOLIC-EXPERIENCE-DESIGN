@@ -110,6 +110,12 @@ export interface CreatureSoundMapping {
   droneStability: number
   /** Sudden microtonal accents per second (pitched, not harmonic). */
   accentRate: number
+  /** Clusters of short stabs per second (mobility scenario). */
+  clusterRate: number
+  /** Number of stabs inside a cluster, 2..8. */
+  clusterSize: number
+  /** Staccato/stabbing character, 0..1. */
+  stab: number
 }
 
 export interface CreatureMapping {
@@ -322,12 +328,15 @@ function stimulationProxy(irritability: number, metabolism: number): number {
   return clamp01(0.25 + irritability * 0.5 + metabolism * 0.25)
 }
 
+export type SoundScenario = 'habitat' | 'mobility'
+
 export function creatureMapping(
   parameters: CreatureParameters,
-  options: { edmTendency?: number; functionId?: LivingFunctionId | null } = {},
+  options: { edmTendency?: number; functionId?: LivingFunctionId | null; scenario?: SoundScenario } = {},
 ): CreatureMapping {
   const edm = clamp01(options.edmTendency ?? 0.55)
   const fn = options.functionId ? livingFunctionById(options.functionId) : null
+  const mobility = options.scenario === 'mobility'
   const p = (id: CreatureParameterId): number => clamp01(parameters[id])
   const metabolism = p('metabolism')
   const membrane = p('membrane')
@@ -365,8 +374,17 @@ export function creatureMapping(
   const energy = mix(clamp01(0.25 + edm * 0.5 + stimulationProxy(irritability, metabolism) * 0.25), fn?.soundBias.energy)
   const variation = mix(clamp01(0.2 + growth * 0.4 + edm * 0.35), fn?.soundBias.variation)
   const sidechain = mix(clamp01(edm * 0.8 * (0.3 + symbiosis * 0.7)), fn?.soundBias.sidechain)
-  const droneStability = fn ? fn.soundBias.droneStability : clamp01(0.35 + (1 - pulse) * 0.3 + regeneration * 0.35)
+  const droneStability = mobility
+    ? clamp01((fn ? fn.soundBias.droneStability : 0.5) * 0.58)
+    : fn
+      ? fn.soundBias.droneStability
+      : clamp01(0.35 + (1 - pulse) * 0.3 + regeneration * 0.35)
   const accentRate = fn ? fn.soundBias.accentRate : clamp01(0.15 + irritability * 0.4 + growth * 0.2)
+  const clusterRate = mobility
+    ? round(0.6 + irritability * 2.2 + edm * 0.8)
+    : round(0.06 + irritability * 0.28 + edm * 0.05)
+  const clusterSize = mobility ? Math.max(3, Math.min(8, 3 + Math.round(growth * 4))) : 2
+  const stab = mobility ? round(clamp01(0.55 + irritability * 0.35 + edm * 0.1)) : round(clamp01(0.12 + irritability * 0.22))
 
   return {
     space: {
@@ -397,6 +415,9 @@ export function creatureMapping(
       sidechain: round(sidechain),
       droneStability: round(droneStability),
       accentRate: round(accentRate),
+      clusterRate,
+      clusterSize,
+      stab,
     },
   }
 }

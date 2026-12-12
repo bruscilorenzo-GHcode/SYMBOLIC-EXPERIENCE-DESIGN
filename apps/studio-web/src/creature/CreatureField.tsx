@@ -108,7 +108,7 @@ export function CreatureField({ mapping, playing, label, functionId, organismId,
       const breath = (Math.sin((t / Math.max(3, m.space.breathSeconds)) * Math.PI * 2) + 1) / 2
       const base = Math.min(W, H)
       const condScale = cond ? COND_SCALE[cond] : 1
-      const R = base * (0.16 + m.space.density * 0.07) * FN_SCALE[fnId] * condScale * (0.88 + breath * 0.04)
+      const R = base * (0.23 + m.space.density * 0.10) * FN_SCALE[fnId] * condScale * (0.88 + breath * 0.04)
       const jag = cond === 'crisis' ? 0.12 : cond === 'disruption' ? 0.08 : cond === 'overwhelming' ? 0.03 : 0.015
 
       // background

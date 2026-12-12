@@ -91,9 +91,9 @@ export function HabitatMorphCanvas(props: HabitatMorphCanvasProps) {
       const cx = W / 2
       const cy = H / 2
       const base = Math.min(W, H)
-      const R = base * (0.36 + m.space.density * 0.05) * (0.97 + breath * 0.03)
-      const planW = R * 1.28
-      const planH = R * 1.02
+      const R = base * (0.41 + m.space.density * 0.06) * (0.97 + breath * 0.03)
+      const planW = R * 1.34
+      const planH = R * 1.04
 
       // background
       const bg = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * 0.8)
@@ -101,6 +101,20 @@ export function HabitatMorphCanvas(props: HabitatMorphCanvasProps) {
       bg.addColorStop(1, '#06080a')
       ctx.fillStyle = bg
       ctx.fillRect(0, 0, W, H)
+
+      // landscape: sky band and terrain contours around the ambit
+      const sky = ctx.createLinearGradient(0, 0, 0, H * 0.45)
+      sky.addColorStop(0, `hsla(${190 + m.space.luminosity * 40}, 35%, 16%, 0.5)`)
+      sky.addColorStop(1, 'rgba(6, 8, 10, 0)')
+      ctx.fillStyle = sky
+      ctx.fillRect(0, 0, W, H * 0.45)
+      for (let i = 1; i <= 4; i++) {
+        ctx.strokeStyle = `rgba(127, 178, 106, ${0.05 + i * 0.02})`
+        ctx.lineWidth = 0.8
+        ctx.beginPath()
+        ctx.ellipse(cx, cy + H * 0.03, R * (1.15 + i * 0.12), R * (0.9 + i * 0.1), 0, 0, Math.PI * 2)
+        ctx.stroke()
+      }
 
       // the creature membrane: the ambit that contains the habitat
       ctx.beginPath()
@@ -142,10 +156,10 @@ export function HabitatMorphCanvas(props: HabitatMorphCanvasProps) {
         ctx.lineWidth = active ? 2 : 0.8
         ctx.strokeRect(x + 3, y + 3, cellW - 6, cellH - 6)
         ctx.fillStyle = `rgba(233, 236, 239, ${0.35 + t * 0.5})`
-        ctx.font = '7.5px "IBM Plex Mono", monospace'
+        ctx.font = '8.5px "IBM Plex Mono", monospace'
         ctx.fillText(zone.label.en.toUpperCase(), x + 8, y + 14)
         ctx.fillStyle = ZONE_COLOR[zone.id]
-        ctx.font = '600 11px "IBM Plex Mono", monospace'
+        ctx.font = '600 13px "IBM Plex Mono", monospace'
         ctx.fillText(`${Math.round(vitality * 100)}%`, x + 8, y + 28)
         if (active) {
           const pulse = (Math.sin(time * 2) + 1) / 2
@@ -153,6 +167,75 @@ export function HabitatMorphCanvas(props: HabitatMorphCanvasProps) {
           ctx.strokeRect(x + 1, y + 1, cellW - 2, cellH - 2)
         }
       }
+
+      // house walls with door openings and furniture, so the rooms read as a dwelling
+      ctx.save()
+      ctx.lineWidth = 2
+      for (const zone of HUMAN_FUNCTION_ZONES) {
+        const [col, row] = ZONE_POS[zone.id]
+        const x = left + col * cellW + 6
+        const y = top + row * cellH + 6
+        const w = cellW - 12
+        const h = cellH - 12
+        const door = Math.min(26, w * 0.3)
+        ctx.strokeStyle = `rgba(233, 236, 239, ${0.25 + t * 0.35})`
+        const seg = (x1: number, y1: number, x2: number, y2: number): void => {
+          ctx.beginPath()
+          ctx.moveTo(x1, y1)
+          ctx.lineTo(x2, y2)
+          ctx.stroke()
+        }
+        // top and bottom walls, with a door on the inner vertical side
+        seg(x, y, x + w / 2 - door / 2, y)
+        seg(x + w / 2 + door / 2, y, x + w, y)
+        seg(x, y + h, x + w, y + h)
+        seg(x, y, x, y + h)
+        seg(x + w, y, x + w, y + h)
+        // door leaf + arc
+        const dx = x + w / 2
+        ctx.beginPath()
+        ctx.arc(dx, y, door / 2, 0, Math.PI)
+        ctx.stroke()
+        // furniture
+        const fx = x + w / 2
+        const fy = y + h * 0.62
+        ctx.strokeStyle = zone.functionId === functionId ? ZONE_COLOR[zone.id] : `rgba(233, 236, 239, ${0.16 + t * 0.2})`
+        if (zone.id === 'nourishment') {
+          ctx.beginPath()
+          ctx.arc(fx, fy, Math.min(14, w * 0.12), 0, Math.PI * 2)
+          ctx.stroke()
+          for (let k = 0; k < 4; k++) {
+            const a = (k / 4) * Math.PI * 2
+            ctx.beginPath()
+            ctx.arc(fx + Math.cos(a) * w * 0.18, fy + Math.sin(a) * w * 0.18, 2, 0, Math.PI * 2)
+            ctx.stroke()
+          }
+        } else if (zone.id === 'rest') {
+          ctx.strokeRect(fx - w * 0.18, fy - h * 0.12, w * 0.36, h * 0.24)
+          ctx.beginPath()
+          ctx.moveTo(fx - w * 0.18, fy - h * 0.04)
+          ctx.lineTo(fx + w * 0.18, fy - h * 0.04)
+          ctx.stroke()
+        } else if (zone.id === 'care') {
+          ctx.beginPath()
+          ctx.arc(fx, fy, Math.min(12, w * 0.1), Math.PI, Math.PI * 2)
+          ctx.stroke()
+          ctx.beginPath()
+          ctx.arc(fx, fy - Math.min(12, w * 0.1) * 0.4, 3, 0, Math.PI * 2)
+          ctx.stroke()
+        } else {
+          ctx.beginPath()
+          ctx.arc(fx, fy, Math.min(13, w * 0.11), 0, Math.PI * 2)
+          ctx.stroke()
+          for (let k = 0; k < 6; k++) {
+            const a = (k / 6) * Math.PI * 2
+            ctx.beginPath()
+            ctx.arc(fx + Math.cos(a) * w * 0.2, fy + Math.sin(a) * w * 0.2, 1.8, 0, Math.PI * 2)
+            ctx.stroke()
+          }
+        }
+      }
+      ctx.restore()
 
       // Le Corbusier plan features, revealed by the morph inside the body
       ctx.save()
@@ -267,9 +350,33 @@ export function HabitatMorphCanvas(props: HabitatMorphCanvasProps) {
         ctx.stroke()
       }
 
+      // landscape around the ambit: trees, beds and a path (Clément)
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2 + Math.sin(i * 2.3) * 0.3
+        const rr = R * (1.14 + ((i * 5) % 7) / 60)
+        const tx = cx + Math.cos(a) * rr
+        const ty = cy + Math.sin(a) * rr * 0.85
+        const size = 4 + (i % 3) * 2 + garden * 3
+        ctx.strokeStyle = 'rgba(233, 236, 239, 0.25)'
+        ctx.beginPath()
+        ctx.moveTo(tx, ty)
+        ctx.lineTo(tx, ty + size * 0.9)
+        ctx.stroke()
+        ctx.fillStyle = `${GARDEN_COLOR[gardenId]}${Math.round(50 + garden * 130).toString(16).padStart(2, '0')}`
+        ctx.beginPath()
+        ctx.arc(tx, ty, size, 0, Math.PI * 2)
+        ctx.fill()
+      }
+      ctx.strokeStyle = 'rgba(233, 236, 239, 0.14)'
+      ctx.setLineDash([6, 6])
+      ctx.beginPath()
+      ctx.ellipse(cx, cy + H * 0.02, R * 1.12, R * 0.9, 0, Math.PI * 0.15, Math.PI * 1.4)
+      ctx.stroke()
+      ctx.setLineDash([])
+
       // labels
       ctx.fillStyle = 'rgba(233, 236, 239, 0.5)'
-      ctx.font = '7.5px "IBM Plex Mono", monospace'
+      ctx.font = '8.5px "IBM Plex Mono", monospace'
       ctx.fillText(`ambito ${Math.round(corr.morph * 100)}% · ${layoutId} × ${gardenId}`, 8, H - 8)
       ctx.fillStyle = GARDEN_COLOR[gardenId]
       ctx.fillText(`Clément · ${gardenId} ${Math.round(garden * 100)}%`, 8, 14)

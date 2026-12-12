@@ -52,6 +52,11 @@ describe('creature cross-ontology', () => {
       expect(mapping.sound.droneStability).toBeLessThanOrEqual(1)
       expect(mapping.sound.accentRate).toBeGreaterThanOrEqual(0)
       expect(mapping.sound.accentRate).toBeLessThanOrEqual(1)
+      expect(mapping.sound.clusterRate).toBeGreaterThanOrEqual(0)
+      expect(mapping.sound.clusterSize).toBeGreaterThanOrEqual(2)
+      expect(mapping.sound.clusterSize).toBeLessThanOrEqual(8)
+      expect(mapping.sound.stab).toBeGreaterThanOrEqual(0)
+      expect(mapping.sound.stab).toBeLessThanOrEqual(1)
       expect(mapping.sound.breathSeconds).toBeGreaterThanOrEqual(4)
       expect(mapping.sound.breathSeconds).toBeLessThanOrEqual(11)
     }
@@ -330,6 +335,11 @@ describe('living functions drive the music', () => {
       const mapping = creatureMapping(base, { functionId: id })
       expect(mapping.sound.accentRate).toBeGreaterThanOrEqual(0)
       expect(mapping.sound.accentRate).toBeLessThanOrEqual(1)
+      expect(mapping.sound.clusterRate).toBeGreaterThanOrEqual(0)
+      expect(mapping.sound.clusterSize).toBeGreaterThanOrEqual(2)
+      expect(mapping.sound.clusterSize).toBeLessThanOrEqual(8)
+      expect(mapping.sound.stab).toBeGreaterThanOrEqual(0)
+      expect(mapping.sound.stab).toBeLessThanOrEqual(1)
       const harmonic = mapping.sound.tuningCents.filter((cents) => cents !== 0 && cents % 100 === 0)
       expect(harmonic).toHaveLength(0)
     }
@@ -372,5 +382,29 @@ describe('habitat correlation', () => {
     const b = habitatCorrelation(eating, creatureMapping(eating), eatImpact)
     expect(a.layouts.unite).not.toBe(b.layouts.unite)
     expect(a.morph).toBeGreaterThanOrEqual(0)
+  })
+})
+
+describe('mobility sound profile', () => {
+  it('turns clusters and stabs up compared with the habitat', () => {
+    const habitat = creatureMapping(base, { functionId: 'social', scenario: 'habitat' })
+    const mobility = creatureMapping(base, { functionId: 'social', scenario: 'mobility' })
+    expect(mobility.sound.clusterRate).toBeGreaterThan(habitat.sound.clusterRate)
+    expect(mobility.sound.clusterSize).toBeGreaterThanOrEqual(habitat.sound.clusterSize)
+    expect(mobility.sound.stab).toBeGreaterThan(habitat.sound.stab)
+    expect(mobility.sound.droneStability).toBeLessThan(habitat.sound.droneStability)
+  })
+
+  it('keeps clusters and stabs bounded in every function', () => {
+    for (const id of ['sleeping', 'eating', 'reproduction', 'social'] as LivingFunctionId[]) {
+      for (const scenario of ['habitat', 'mobility'] as const) {
+        const mapping = creatureMapping(base, { functionId: id, scenario })
+        expect(mapping.sound.clusterRate).toBeGreaterThanOrEqual(0)
+        expect(mapping.sound.clusterSize).toBeGreaterThanOrEqual(2)
+        expect(mapping.sound.clusterSize).toBeLessThanOrEqual(8)
+        expect(mapping.sound.stab).toBeGreaterThanOrEqual(0)
+        expect(mapping.sound.stab).toBeLessThanOrEqual(1)
+      }
+    }
   })
 })
