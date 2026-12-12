@@ -125,6 +125,13 @@ export function CreatureView() {
 
   useEffect(() => () => audition.current?.stop(), [])
 
+  // The app shell locks body scrolling; this window is taller than the
+  // viewport (creature stage + habitat band), so allow the page to scroll.
+  useEffect(() => {
+    document.body.classList.add('cr-scroll')
+    return () => document.body.classList.remove('cr-scroll')
+  }, [])
+
   useEffect(() => {
     if (playing) audition.current?.update(mapping.sound)
   }, [mapping, playing])

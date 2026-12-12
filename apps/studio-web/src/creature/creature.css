@@ -815,3 +815,14 @@
     min-height: 70vh;
   }
 }
+
+/* The habitat band lives below the fold of this window: allow page scroll */
+body.cr-scroll {
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+body.cr-scroll #root {
+  height: auto;
+  min-height: 100dvh;
+}
