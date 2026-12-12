@@ -39,3 +39,20 @@ Il tab della banda sceglie anche il carattere musicale:
 
 La commutazione tra i due tab riscrive la lettura (cluster/s × size, stab) e l'audio in tempo
 reale; lo scenario entra nella stessa catena parametri → spazio → suono.
+
+## Habitat distinti, MG Road e colori della creatura
+
+- **Ogni dimensione ha il suo interno**: cucina (piano di lavoro, fuochi, isola, sgabelli, frigo),
+  camera (letto, comodino, lampada, armadio, tappeto), stanza della cura (culla, poltrona,
+  tappeto, mensola, giostrina), sala comune (divano, tavolo, libreria, tappeto, sospensione).
+  Le stanze sono aperte dall'alto: gli arredi si vedono e si animano.
+- **Colori dalla creatura**: stanza, arredi e veicoli usano la palette derivata da funzione,
+  luminosità e simbiosi (`creaturePalette`); cambiando funzione cambiano i colori.
+- **Frenesia dalla complessità** (`creatureComplexity`): oscillazione, flicker, numero di
+  sgabelli, velocità e weaving del traffico, lampade e sospensioni si muovono di più quando
+  l'organismo è più complesso.
+- **Contesto stradale MG Road, Bengaluru**: la vista Città mostra una mappa di MG Road con
+  Trinity Circle, Anil Kumble Circle, Brigade Road, metropolitana, veicoli tipici (bus, auto,
+  car, scooter), pedoni e **l'umano al centro del traffico** con il suo angolo di attenzione.
+  Doppio click sulla mappa o sulla banda apre la **vista 3D della strada** (90s gaming), con
+  preset Umano/Mappa/Traffico; la vista habitat e la vista strada si alternano nell'overlay.

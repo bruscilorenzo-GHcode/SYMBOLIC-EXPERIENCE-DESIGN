@@ -12,6 +12,8 @@ import {
   applyCondition,
   conditionById,
   conditionEdm,
+  creatureComplexity,
+  creaturePalette,
   evolutionAt,
   applyLivingFunction,
   cityMobility,
@@ -119,6 +121,8 @@ export function CreatureView() {
     () => GARDEN_REFERENCES.reduce((best, item) => (correlation.gardens[item.id] > correlation.gardens[best.id] ? item : best), GARDEN_REFERENCES[0]!),
     [correlation],
   )
+  const palette = useMemo(() => creaturePalette(conditioned, mapping, functionId), [conditioned, mapping, functionId])
+  const complexity = useMemo(() => creatureComplexity(conditioned, mapping), [conditioned, mapping])
   const objectives = useMemo(() => edmObjectives(mapping), [mapping])
   const weakest = weakestObjective(objectives)
   const livingFunction = livingFunctionById(functionId)
@@ -506,6 +510,8 @@ export function CreatureView() {
                   impact={impact}
                   morph={habitatMorph}
                   playing={playing}
+                  palette={palette}
+                  complexity={complexity}
                 />
                 <span className="cr-ambit-dbl">{t('Doppio click: vista 3D dello spazio abitabile', 'Double-click: 3D view of the habitable space')}</span>
               </div>
@@ -524,8 +530,13 @@ export function CreatureView() {
             </>
           ) : (
             <>
-              <div className="cr-ambit-city">
-                <CityMobilityField mapping={mapping} mobility={mobility} functionId={functionId} />
+              <div
+                className="cr-ambit-city"
+                onDoubleClick={() => setSpaceOpen(true)}
+                title={t('Doppio click: vista 3D della strada', 'Double-click: 3D street view')}
+              >
+                <CityMobilityField mapping={mapping} mobility={mobility} functionId={functionId} palette={palette} complexity={complexity} />
+                <span className="cr-ambit-dbl">{t('Doppio click: MG Road, umano nel traffico', 'Double-click: MG Road, human in traffic')}</span>
               </div>
               <aside className="cr-ambit-side">
                 <ul className="cr-ambit-zones">
@@ -553,8 +564,10 @@ export function CreatureView() {
           organismId={organismId}
           layoutId={bestLayout.id}
           gardenId={bestGarden.id}
+          mobility={mobility}
           playing={playing}
           lang={lang}
+          initialVariant={panel === 'city' ? 'street' : 'habitat'}
           onClose={() => setSpaceOpen(false)}
         />
       ) : null}

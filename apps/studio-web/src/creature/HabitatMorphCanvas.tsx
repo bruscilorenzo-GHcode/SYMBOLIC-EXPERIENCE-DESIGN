@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type {
   CreatureMapping,
+  CreaturePalette,
   GardenId,
   HabitatCorrelation,
   HabitatImpact,
@@ -21,6 +22,8 @@ interface HabitatMorphCanvasProps {
   impact: HabitatImpact
   morph: number
   playing: boolean
+  palette: CreaturePalette
+  complexity: number
 }
 
 const FN_HUE: Record<LivingFunctionId, number> = {
@@ -84,7 +87,7 @@ export function HabitatMorphCanvas(props: HabitatMorphCanvasProps) {
       const rect = element.getBoundingClientRect()
       const W = rect.width
       const H = rect.height
-      const { mapping: m, correlation: corr, layoutId, gardenId, functionId, impact, morph, playing: live } = refs.current
+      const { mapping: m, correlation: corr, layoutId, gardenId, functionId, impact, morph, playing: live, palette, complexity } = refs.current
       const hue = (FN_HUE[functionId] + m.sound.baseHz) % 360
       const t = Math.min(1, Math.max(0, morph))
       const breath = (Math.sin(time / Math.max(3, m.space.breathSeconds) * Math.PI * 2) + 1) / 2
@@ -143,27 +146,28 @@ export function HabitatMorphCanvas(props: HabitatMorphCanvasProps) {
       const top = cy - planH / 2
       const cellW = planW / 2
       const cellH = planH / 2
-      for (const zone of HUMAN_FUNCTION_ZONES) {
+      for (const [zoneIndex, zone] of HUMAN_FUNCTION_ZONES.entries()) {
+        const roomColor = palette.rooms[zoneIndex % palette.rooms.length]!
         const [col, row] = ZONE_POS[zone.id]
         const x = left + col * cellW
         const y = top + row * cellH
         const vitality = impact.zones[zone.id]
         const active = zone.functionId === functionId
         const visible = 0.18 + t * 0.82
-        ctx.fillStyle = `${ZONE_COLOR[zone.id]}${Math.round((14 + vitality * 54) * visible).toString(16).padStart(2, '0')}`
+        ctx.fillStyle = roomColor
         ctx.fillRect(x + 3, y + 3, cellW - 6, cellH - 6)
-        ctx.strokeStyle = active ? ZONE_COLOR[zone.id] : `rgba(233, 236, 239, ${0.08 + t * 0.14})`
+        ctx.strokeStyle = active ? palette.accents[0]! : `rgba(233, 236, 239, ${0.08 + t * 0.14})`
         ctx.lineWidth = active ? 2 : 0.8
         ctx.strokeRect(x + 3, y + 3, cellW - 6, cellH - 6)
         ctx.fillStyle = `rgba(233, 236, 239, ${0.35 + t * 0.5})`
         ctx.font = '8.5px "IBM Plex Mono", monospace'
         ctx.fillText(zone.label.en.toUpperCase(), x + 8, y + 14)
-        ctx.fillStyle = ZONE_COLOR[zone.id]
+        ctx.fillStyle = palette.accents[1]!
         ctx.font = '600 13px "IBM Plex Mono", monospace'
         ctx.fillText(`${Math.round(vitality * 100)}%`, x + 8, y + 28)
         if (active) {
           const pulse = (Math.sin(time * 2) + 1) / 2
-          ctx.strokeStyle = `${ZONE_COLOR[zone.id]}${Math.round(60 + pulse * 120).toString(16).padStart(2, '0')}`
+          ctx.strokeStyle = `${palette.accents[0]}${Math.round(60 + pulse * 120).toString(16).padStart(2, '0')}`
           ctx.strokeRect(x + 1, y + 1, cellW - 2, cellH - 2)
         }
       }
@@ -171,7 +175,8 @@ export function HabitatMorphCanvas(props: HabitatMorphCanvasProps) {
       // house walls with door openings and furniture, so the rooms read as a dwelling
       ctx.save()
       ctx.lineWidth = 2
-      for (const zone of HUMAN_FUNCTION_ZONES) {
+      for (const [zoneIndex, zone] of HUMAN_FUNCTION_ZONES.entries()) {
+        const roomColor = palette.rooms[zoneIndex % palette.rooms.length]!
         const [col, row] = ZONE_POS[zone.id]
         const x = left + col * cellW + 6
         const y = top + row * cellH + 6
@@ -199,7 +204,7 @@ export function HabitatMorphCanvas(props: HabitatMorphCanvasProps) {
         // furniture
         const fx = x + w / 2
         const fy = y + h * 0.62
-        ctx.strokeStyle = zone.functionId === functionId ? ZONE_COLOR[zone.id] : `rgba(233, 236, 239, ${0.16 + t * 0.2})`
+        ctx.strokeStyle = zone.functionId === functionId ? palette.accents[1]! : `rgba(233, 236, 239, ${0.16 + t * 0.2})`
         if (zone.id === 'nourishment') {
           ctx.beginPath()
           ctx.arc(fx, fy, Math.min(14, w * 0.12), 0, Math.PI * 2)
@@ -299,7 +304,7 @@ export function HabitatMorphCanvas(props: HabitatMorphCanvasProps) {
       ctx.restore()
 
       // vitality flowing from the creature into the traditional dimensions
-      for (let i = 0; i < 90; i++) {
+      for (let i = 0; i < 60 + Math.round(complexity * 90); i++) {
         const zone = HUMAN_FUNCTION_ZONES[i % HUMAN_FUNCTION_ZONES.length]!
         const [col, row] = ZONE_POS[zone.id]
         const tx = left + col * cellW + cellW / 2
@@ -307,7 +312,7 @@ export function HabitatMorphCanvas(props: HabitatMorphCanvasProps) {
         const phase = (time * 0.25 + i * 0.11) % 1
         const x = cx + (tx - cx) * phase
         const y = cy + (ty - cy) * phase
-        ctx.fillStyle = `${ZONE_COLOR[zone.id]}${Math.round(40 + (1 - phase) * 150).toString(16).padStart(2, '0')}`
+        ctx.fillStyle = `${palette.accents[i % palette.accents.length]}${Math.round(40 + (1 - phase) * 150).toString(16).padStart(2, '0')}`
         ctx.beginPath()
         ctx.arc(x, y, 0.8 + (1 - phase) * 1.2, 0, Math.PI * 2)
         ctx.fill()

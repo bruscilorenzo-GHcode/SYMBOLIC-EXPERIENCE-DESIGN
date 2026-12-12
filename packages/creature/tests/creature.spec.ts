@@ -8,12 +8,17 @@ import {
   applyCondition,
   FUNCTION_TEMPO_RANGES,
   GARDEN_REFERENCES,
+  HABITAT_INTERIORS,
   HABITAT_LAYOUTS,
+  STREET_CONTEXT,
+  streetProfile,
   cityMobility,
   habitatCorrelation,
   conditionEdm,
   conditionEnvelope,
+  creatureComplexity,
   creatureMapping,
+  creaturePalette,
   edmObjectives,
   evolutionAt,
   habitatImpact,
@@ -406,5 +411,60 @@ describe('mobility sound profile', () => {
         expect(mapping.sound.stab).toBeLessThanOrEqual(1)
       }
     }
+  })
+})
+
+describe('distinct habitats and MG Road street context', () => {
+  it('gives each human dimension its own interior', () => {
+    const zones: Array<keyof typeof HABITAT_INTERIORS> = ['nourishment', 'rest', 'care', 'social']
+    const names = new Set<string>()
+    for (const zone of zones) {
+      const interior = HABITAT_INTERIORS[zone]
+      expect(interior.items.length).toBeGreaterThanOrEqual(4)
+      names.add(interior.name.en)
+    }
+    expect(names.size).toBe(4)
+    expect(HABITAT_INTERIORS.nourishment.items.some((i) => i.shape === 'stove')).toBe(true)
+    expect(HABITAT_INTERIORS.rest.items.some((i) => i.shape === 'bed')).toBe(true)
+    expect(HABITAT_INTERIORS.care.items.some((i) => i.shape === 'cradle')).toBe(true)
+    expect(HABITAT_INTERIORS.social.items.some((i) => i.shape === 'sofa')).toBe(true)
+  })
+
+  it('reads MG Road traffic deterministically and in range', () => {
+    const mapping = creatureMapping(base, { functionId: 'social', scenario: 'mobility' })
+    const mobility = cityMobility(mapping, 'social')
+    const profile = streetProfile(mapping, mobility)
+    expect(streetProfile(mapping, mobility)).toEqual(profile)
+    expect(STREET_CONTEXT.city.en).toBe('Bengaluru')
+    expect(STREET_CONTEXT.road.en).toBe('MG Road')
+    expect(profile.vehicles).toBeGreaterThan(0)
+    expect(profile.buses + profile.autos + profile.cars + profile.scooters).toBeGreaterThanOrEqual(profile.vehicles - 1)
+    expect(profile.speed).toBeGreaterThanOrEqual(0)
+    expect(profile.speed).toBeLessThanOrEqual(1.5)
+    expect(profile.angleDeg).toBeGreaterThanOrEqual(50)
+    expect(profile.angleDeg).toBeLessThanOrEqual(95)
+    expect(profile.pedestrians).toBeGreaterThan(0)
+  })
+})
+
+describe('creature palette and hecticness', () => {
+  it('takes habitat colours from the creature', () => {
+    const eating = creaturePalette(base, creatureMapping(base, { functionId: 'eating' }), 'eating')
+    const sleeping = creaturePalette(base, creatureMapping(base, { functionId: 'sleeping' }), 'sleeping')
+    expect(eating.rooms).toHaveLength(4)
+    expect(eating.accents).toHaveLength(3)
+    expect(eating.hue).not.toBe(sleeping.hue)
+    expect(eating.rooms[0]).toContain('hsl(')
+    expect(eating.human).toContain('hsl(')
+  })
+
+  it('raises hecticness with complexity and keeps it bounded', () => {
+    const calm: CreatureParameters = { ...base, tissue: 0.1, irritability: 0.05, metabolism: 0.2 }
+    const hectic: CreatureParameters = { ...base, tissue: 0.95, irritability: 0.9, metabolism: 0.95 }
+    const calmValue = creatureComplexity(calm, creatureMapping(calm, { functionId: 'sleeping' }))
+    const hecticValue = creatureComplexity(hectic, creatureMapping(hectic, { functionId: 'social', scenario: 'mobility' }))
+    expect(hecticValue).toBeGreaterThan(calmValue)
+    expect(calmValue).toBeGreaterThanOrEqual(0)
+    expect(hecticValue).toBeLessThanOrEqual(1)
   })
 })

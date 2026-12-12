@@ -1005,3 +1005,28 @@ body.cr-space-open {
   background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.18) 0 1px, transparent 1px 3px);
   mix-blend-mode: multiply;
 }
+
+.hsp3d-variant {
+  position: absolute;
+  top: 16px;
+  right: 58px;
+  z-index: 3;
+  display: flex;
+  gap: 6px;
+}
+
+.hsp3d-variant button {
+  padding: 6px 9px;
+  border: 1px solid #ff2d95;
+  background: rgba(12, 6, 26, 0.62);
+  color: #ff2d95;
+  font: 700 8px/1 'IBM Plex Mono', ui-monospace, monospace;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.hsp3d-variant button.is-active {
+  background: #ff2d95;
+  color: #120a2a;
+}

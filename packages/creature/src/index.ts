@@ -980,3 +980,182 @@ export function habitatCorrelation(
   const morph = round(clamp01((layouts.unite + layouts.villa + layouts.roof + layouts.modulor) / 4 * 0.6 + (gardens.mouvement + gardens.tiers + gardens.planetaire) / 3 * 0.4))
   return { layouts, gardens, morph }
 }
+
+/* ------------------------------------------------------------------ */
+/* Distinct habitat interiors and the MG Road street context           */
+/* ------------------------------------------------------------------ */
+
+export interface InteriorItem {
+  id: string
+  label: Bi
+  shape: 'counter' | 'stove' | 'island' | 'stools' | 'fridge' | 'bed' | 'nightstand' | 'lamp' | 'wardrobe' | 'rug' | 'cradle' | 'armchair' | 'mobile' | 'sofa' | 'table' | 'shelf' | 'pendant'
+}
+
+export interface HabitatInterior {
+  zone: HumanFunctionZone
+  name: Bi
+  palette: string[]
+  items: InteriorItem[]
+}
+
+/** Each basic human dimension has its own interior, not a generic room. */
+export const HABITAT_INTERIORS: Record<HumanFunctionZone, HabitatInterior> = {
+  nourishment: {
+    zone: 'nourishment',
+    name: { it: 'Cucina', en: 'Kitchen' },
+    palette: ['#f0b98a', '#ffe14d', '#ff7a18', '#c9b78b'],
+    items: [
+      { id: 'counter', label: { it: 'Piano di lavoro', en: 'Worktop' }, shape: 'counter' },
+      { id: 'stove', label: { it: 'Fuochi', en: 'Stove' }, shape: 'stove' },
+      { id: 'island', label: { it: 'Isola', en: 'Island' }, shape: 'island' },
+      { id: 'stools', label: { it: 'Sgabelli', en: 'Stools' }, shape: 'stools' },
+      { id: 'fridge', label: { it: 'Frigo', en: 'Fridge' }, shape: 'fridge' },
+    ],
+  },
+  rest: {
+    zone: 'rest',
+    name: { it: 'Camera da letto', en: 'Bedroom' },
+    palette: ['#7fb2c9', '#a9c8e0', '#4d6d8c', '#e8e4d8'],
+    items: [
+      { id: 'bed', label: { it: 'Letto', en: 'Bed' }, shape: 'bed' },
+      { id: 'nightstand', label: { it: 'Comodino', en: 'Nightstand' }, shape: 'nightstand' },
+      { id: 'lamp', label: { it: 'Lampada', en: 'Lamp' }, shape: 'lamp' },
+      { id: 'wardrobe', label: { it: 'Armadio', en: 'Wardrobe' }, shape: 'wardrobe' },
+      { id: 'rug', label: { it: 'Tappeto', en: 'Rug' }, shape: 'rug' },
+    ],
+  },
+  care: {
+    zone: 'care',
+    name: { it: 'Stanza della cura', en: 'Care room' },
+    palette: ['#e8a59c', '#f0c8c0', '#b06a74', '#f4ece3'],
+    items: [
+      { id: 'cradle', label: { it: 'Culla', en: 'Cradle' }, shape: 'cradle' },
+      { id: 'armchair', label: { it: 'Poltrona', en: 'Armchair' }, shape: 'armchair' },
+      { id: 'rug', label: { it: 'Tappeto morbido', en: 'Soft rug' }, shape: 'rug' },
+      { id: 'shelf', label: { it: 'Mensola', en: 'Shelf' }, shape: 'shelf' },
+      { id: 'mobile', label: { it: 'Giostrina', en: 'Mobile' }, shape: 'mobile' },
+    ],
+  },
+  social: {
+    zone: 'social',
+    name: { it: 'Sala comune', en: 'Common room' },
+    palette: ['#a9e2d6', '#39ff88', '#1c6b5c', '#e8e4d8'],
+    items: [
+      { id: 'sofa', label: { it: 'Divano', en: 'Sofa' }, shape: 'sofa' },
+      { id: 'table', label: { it: 'Tavolo', en: 'Table' }, shape: 'table' },
+      { id: 'shelf', label: { it: 'Libreria', en: 'Bookshelf' }, shape: 'shelf' },
+      { id: 'rug', label: { it: 'Tappeto', en: 'Rug' }, shape: 'rug' },
+      { id: 'pendant', label: { it: 'Lampada a sospensione', en: 'Pendant light' }, shape: 'pendant' },
+    ],
+  },
+}
+
+export interface StreetContext {
+  city: Bi
+  road: Bi
+  landmarks: Bi[]
+}
+
+export const STREET_CONTEXT: StreetContext = {
+  city: { it: 'Bengaluru', en: 'Bengaluru' },
+  road: { it: 'MG Road', en: 'MG Road' },
+  landmarks: [
+    { it: 'Trinity Circle', en: 'Trinity Circle' },
+    { it: 'Anil Kumble Circle', en: 'Anil Kumble Circle' },
+    { it: 'Brigade Road', en: 'Brigade Road' },
+    { it: 'Metro MG Road', en: 'MG Road Metro' },
+  ],
+}
+
+export interface StreetProfile {
+  vehicles: number
+  buses: number
+  autos: number
+  cars: number
+  scooters: number
+  pedestrians: number
+  speed: number
+  waitSeconds: number
+  /** Human field of attention in the middle of the traffic, degrees. */
+  angleDeg: number
+}
+
+/** Deterministic MG Road traffic reading from the mobility scenario. */
+export function streetProfile(mapping: CreatureMapping, mobility: CityMobilityMapping): StreetProfile {
+  const vehicles = Math.round(6 + mobility.throughput * 26)
+  const buses = Math.max(1, Math.round(vehicles * (0.08 + mobility.sharing * 0.14)))
+  const autos = Math.round(vehicles * 0.22)
+  const cars = Math.round(vehicles * 0.38)
+  const scooters = Math.max(0, vehicles - buses - autos - cars)
+  const pedestrians = Math.round(8 + mobility.coverage * 22)
+  return {
+    vehicles,
+    buses,
+    autos,
+    cars,
+    scooters,
+    pedestrians,
+    speed: round(0.4 + mobility.throughput * 0.9),
+    waitSeconds: mobility.waitSeconds,
+    angleDeg: Math.round(55 + mapping.sound.stab * 35),
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Creature palette and hecticness for habitats and streets            */
+/* ------------------------------------------------------------------ */
+
+export const FUNCTION_HUES: Record<LivingFunctionId, number> = {
+  sleeping: 210,
+  eating: 35,
+  reproduction: 320,
+  social: 165,
+}
+
+export interface CreaturePalette {
+  /** Base hue in degrees. */
+  hue: number
+  /** Four room colours derived from the creature hue. */
+  rooms: string[]
+  /** Accent colours for furniture, vehicles and highlights. */
+  accents: string[]
+  human: string
+}
+
+/**
+ * The habitat and the street take their colours from the creature: the same
+ * hue, saturation and luminosity that the organism is expressing now.
+ */
+export function creaturePalette(
+  parameters: CreatureParameters,
+  mapping: CreatureMapping,
+  functionId: LivingFunctionId,
+): CreaturePalette {
+  const hue = (FUNCTION_HUES[functionId] + (mapping.sound.baseHz % 30) + parameters.irritability * 18) % 360
+  const sat = Math.round(55 + parameters.symbiosis * 27)
+  const light = Math.round(30 + mapping.space.luminosity * 26)
+  const rooms = [0, 42, 84, 126].map((offset, index) =>
+    `hsl(${(hue + offset) % 360}, ${sat}%, ${Math.max(18, light + (index % 2) * 8)}%)`,
+  )
+  const accents = [18, 66, 108].map((offset) => `hsl(${(hue + offset + 12) % 360}, ${sat + 10}%, ${Math.min(80, light + 20)}%)`)
+  return { hue, rooms, accents, human: `hsl(${(hue + 200) % 360}, 90%, 70%)` }
+}
+
+/**
+ * How hectic the habitat components should be: more complexity → more
+ * movement, flicker, extra stools, faster traffic weaving.
+ */
+export function creatureComplexity(parameters: CreatureParameters, mapping: CreatureMapping): number {
+  return round(
+    clamp01(
+      0.16 +
+        parameters.tissue * 0.24 +
+        mapping.space.density * 0.18 +
+        parameters.irritability * 0.18 +
+        parameters.metabolism * 0.1 +
+        Math.min(0.18, mapping.sound.clusterRate * 0.05) +
+        mapping.sound.stab * 0.08 +
+        mapping.sound.variation * 0.06,
+    ),
+  )
+}
