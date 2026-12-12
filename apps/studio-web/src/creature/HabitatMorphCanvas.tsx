@@ -3,11 +3,13 @@ import type {
   CreatureMapping,
   GardenId,
   HabitatCorrelation,
+  HabitatImpact,
+  HumanFunctionZone,
   LayoutId,
   LivingFunctionId,
   OrganismId,
 } from '@aura-spec/creature'
-import { HABITAT_LAYOUTS } from '@aura-spec/creature'
+import { HUMAN_FUNCTION_ZONES } from '@aura-spec/creature'
 
 interface HabitatMorphCanvasProps {
   mapping: CreatureMapping
@@ -16,6 +18,7 @@ interface HabitatMorphCanvasProps {
   gardenId: GardenId
   organismId: OrganismId
   functionId: LivingFunctionId
+  impact: HabitatImpact
   morph: number
   playing: boolean
 }
@@ -33,10 +36,25 @@ const GARDEN_COLOR: Record<GardenId, string> = {
   planetaire: '#6c8a76',
 }
 
+const ZONE_COLOR: Record<HumanFunctionZone, string> = {
+  nourishment: '#f0b98a',
+  rest: '#7fb2c9',
+  care: '#e8a59c',
+  social: '#a9e2d6',
+}
+
+const ZONE_POS: Record<HumanFunctionZone, [number, number]> = {
+  nourishment: [0, 0],
+  rest: [1, 0],
+  care: [0, 1],
+  social: [1, 1],
+}
+
 /**
- * The correlation window: the creature morphs into the Le Corbusier layout
- * while Gilles Clément's garden grows at its edges. The same parameters that
- * drive the organism drive the plan.
+ * The habitat as a field of vitality inside the creature: the four traditional
+ * human dimensions (nourishment, rest, care, social alliance) live within the
+ * organism's membrane, crossed by Le Corbusier's plan and Gilles Clément's
+ * garden. The creature is the ambit; the habitat is its interior.
  */
 export function HabitatMorphCanvas(props: HabitatMorphCanvasProps) {
   const canvas = useRef<HTMLCanvasElement | null>(null)
@@ -66,208 +84,200 @@ export function HabitatMorphCanvas(props: HabitatMorphCanvasProps) {
       const rect = element.getBoundingClientRect()
       const W = rect.width
       const H = rect.height
-      const { mapping: m, correlation: corr, layoutId, gardenId, functionId, morph, playing: live } = refs.current
-      const spec = HABITAT_LAYOUTS.find((layout) => layout.id === layoutId) ?? HABITAT_LAYOUTS[0]!
+      const { mapping: m, correlation: corr, layoutId, gardenId, functionId, impact, morph, playing: live } = refs.current
       const hue = (FN_HUE[functionId] + m.sound.baseHz) % 360
       const t = Math.min(1, Math.max(0, morph))
       const breath = (Math.sin(time / Math.max(3, m.space.breathSeconds) * Math.PI * 2) + 1) / 2
       const cx = W / 2
       const cy = H / 2
       const base = Math.min(W, H)
-      const R = base * (0.17 + m.space.density * 0.06) * (0.9 + breath * 0.05)
+      const R = base * (0.36 + m.space.density * 0.05) * (0.97 + breath * 0.03)
+      const planW = R * 1.28
+      const planH = R * 1.02
 
       // background
       const bg = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * 0.8)
-      bg.addColorStop(0, `hsla(${hue}, 40%, 9%, 1)`)
+      bg.addColorStop(0, `hsla(${hue}, 45%, 10%, 1)`)
       bg.addColorStop(1, '#06080a')
       ctx.fillStyle = bg
       ctx.fillRect(0, 0, W, H)
 
-      // Modulor grid: always faint, stronger as the plan appears.
-      const grid = spec.proportions.grid
-      ctx.strokeStyle = `rgba(233, 236, 239, ${0.025 + t * 0.06})`
-      ctx.lineWidth = 0.5
-      for (let x = cx - W * 0.42; x <= cx + W * 0.42; x += grid * 18) {
-        ctx.beginPath()
-        ctx.moveTo(x, H * 0.12)
-        ctx.lineTo(x, H * 0.88)
-        ctx.stroke()
-      }
-      for (let y = cy - H * 0.36; y <= cy + H * 0.36; y += grid * 18) {
-        ctx.beginPath()
-        ctx.moveTo(W * 0.1, y)
-        ctx.lineTo(W * 0.9, y)
-        ctx.stroke()
-      }
-
-      // plan dimensions from Modulor proportions (unit = 2.26 m)
-      const planW = Math.min(W * 0.62, base * (0.55 + spec.proportions.width * 0.08))
-      const planH = Math.min(H * 0.62, planW * (spec.proportions.depth / spec.proportions.width))
-
-      // the creature body, stretched toward the plan outline as t grows
-      const bodyR = R * (1 - t * 0.25)
+      // the creature membrane: the ambit that contains the habitat
       ctx.beginPath()
-      const points = 120
+      const points = 140
       for (let i = 0; i <= points; i++) {
         const a = (i / points) * Math.PI * 2
-        const jag = t > 0.5 ? 0.02 : 0.05
-        const wob = Math.sin(a * 3 + time) * 0.05 + Math.sin(a * 5 - time * 1.3) * jag + Math.sin(a * 11 + time * 2) * jag * 0.5
-        // polar-to-rectangle blend: the blob becomes the plan boundary
-        const bx = Math.cos(a) * bodyR * (1 + wob)
-        const by = Math.sin(a) * bodyR * (1 + wob)
-        const rectX = Math.cos(a) * (planW / 2) / Math.max(0.35, Math.abs(Math.cos(a)) + Math.abs(Math.sin(a)) * 0.7)
-        const rectY = Math.sin(a) * (planH / 2) / Math.max(0.35, Math.abs(Math.sin(a)) + Math.abs(Math.cos(a)) * 0.7)
-        const x = cx + bx * (1 - t) + rectX * t
-        const y = cy + by * (1 - t) + rectY * t
+        const wob = Math.sin(a * 3 + time) * 0.035 + Math.sin(a * 5 - time * 1.2) * 0.025 + Math.sin(a * 9 + time * 1.7) * 0.012
+        const rr = R * (1 + wob)
+        const x = cx + Math.cos(a) * rr
+        const y = cy + Math.sin(a) * rr
         if (i === 0) ctx.moveTo(x, y)
         else ctx.lineTo(x, y)
       }
       ctx.closePath()
-      const body = ctx.createRadialGradient(cx, cy, bodyR * 0.1, cx, cy, Math.max(planW, planH) * 0.6)
-      body.addColorStop(0, `hsla(${hue}, 70%, ${16 + m.space.luminosity * 22}%, ${0.9 - t * 0.25})`)
-      body.addColorStop(1, `hsla(${hue + 40}, 60%, 14%, ${0.75 - t * 0.2})`)
+      const body = ctx.createRadialGradient(cx, cy, R * 0.1, cx, cy, R)
+      body.addColorStop(0, `hsla(${hue}, 62%, ${13 + m.space.luminosity * 14}%, 0.98)`)
+      body.addColorStop(1, `hsla(${hue + 30}, 55%, 10%, 0.9)`)
       ctx.fillStyle = body
       ctx.fill()
-      ctx.strokeStyle = `hsla(${hue}, 85%, 72%, ${0.55 + corr.morph * 0.25})`
-      ctx.lineWidth = 1.2 + m.space.density * 1.4
+      ctx.strokeStyle = `hsla(${hue}, 85%, 72%, ${0.5 + corr.morph * 0.3})`
+      ctx.lineWidth = 1.4 + m.space.density * 1.6
       ctx.stroke()
 
-      // plan partitions (Le Corbusier), revealed by morph
-      ctx.save()
-      ctx.globalAlpha = 0.25 + t * 0.75
+      // the four traditional dimensions inside the creature
       const left = cx - planW / 2
       const top = cy - planH / 2
+      const cellW = planW / 2
+      const cellH = planH / 2
+      for (const zone of HUMAN_FUNCTION_ZONES) {
+        const [col, row] = ZONE_POS[zone.id]
+        const x = left + col * cellW
+        const y = top + row * cellH
+        const vitality = impact.zones[zone.id]
+        const active = zone.functionId === functionId
+        const visible = 0.18 + t * 0.82
+        ctx.fillStyle = `${ZONE_COLOR[zone.id]}${Math.round((14 + vitality * 54) * visible).toString(16).padStart(2, '0')}`
+        ctx.fillRect(x + 3, y + 3, cellW - 6, cellH - 6)
+        ctx.strokeStyle = active ? ZONE_COLOR[zone.id] : `rgba(233, 236, 239, ${0.08 + t * 0.14})`
+        ctx.lineWidth = active ? 2 : 0.8
+        ctx.strokeRect(x + 3, y + 3, cellW - 6, cellH - 6)
+        ctx.fillStyle = `rgba(233, 236, 239, ${0.35 + t * 0.5})`
+        ctx.font = '7.5px "IBM Plex Mono", monospace'
+        ctx.fillText(zone.label.en.toUpperCase(), x + 8, y + 14)
+        ctx.fillStyle = ZONE_COLOR[zone.id]
+        ctx.font = '600 11px "IBM Plex Mono", monospace'
+        ctx.fillText(`${Math.round(vitality * 100)}%`, x + 8, y + 28)
+        if (active) {
+          const pulse = (Math.sin(time * 2) + 1) / 2
+          ctx.strokeStyle = `${ZONE_COLOR[zone.id]}${Math.round(60 + pulse * 120).toString(16).padStart(2, '0')}`
+          ctx.strokeRect(x + 1, y + 1, cellW - 2, cellH - 2)
+        }
+      }
+
+      // Le Corbusier plan features, revealed by the morph inside the body
+      ctx.save()
+      ctx.globalAlpha = 0.2 + t * 0.8
       if (layoutId === 'unite') {
-        ctx.strokeStyle = 'rgba(233, 236, 239, 0.5)'
-        ctx.lineWidth = 1.2
+        ctx.strokeStyle = 'rgba(233, 236, 239, 0.55)'
+        ctx.lineWidth = 1
         for (let i = 1; i < 4; i++) {
           ctx.beginPath()
           ctx.moveTo(left + (planW / 4) * i, top)
           ctx.lineTo(left + (planW / 4) * i, top + planH)
           ctx.stroke()
         }
-        for (let i = 1; i < 3; i++) {
-          ctx.beginPath()
-          ctx.moveTo(left, top + (planH / 3) * i)
-          ctx.lineTo(left + planW, top + (planH / 3) * i)
-          ctx.stroke()
-        }
-        // balcony band
-        ctx.fillStyle = 'rgba(240, 185, 138, 0.25)'
-        ctx.fillRect(left + planW * 0.05, top + planH * 0.78, planW * 0.9, planH * 0.14)
+        ctx.fillStyle = 'rgba(240, 185, 138, 0.3)'
+        ctx.fillRect(left + planW * 0.04, cy + planH * 0.32, planW * 0.92, planH * 0.1)
       } else if (layoutId === 'villa') {
-        ctx.strokeStyle = 'rgba(233, 236, 239, 0.5)'
-        ctx.lineWidth = 1.2
-        // pilotis grid
+        ctx.strokeStyle = 'rgba(233, 236, 239, 0.55)'
         for (let i = 1; i < 5; i++) {
           for (let j = 1; j < 4; j++) {
             ctx.beginPath()
-            ctx.arc(left + (planW / 5) * i, top + (planH / 4) * j, 2.4, 0, Math.PI * 2)
+            ctx.arc(left + (planW / 5) * i, top + (planH / 4) * j, 2, 0, Math.PI * 2)
             ctx.stroke()
           }
         }
-        // curved free partitions
         ctx.beginPath()
-        ctx.arc(left + planW * 0.38, top + planH * 0.5, planW * 0.2, -Math.PI / 2, Math.PI / 2)
+        ctx.arc(left + planW * 0.38, cy, planW * 0.18, -Math.PI / 2, Math.PI / 2)
         ctx.stroke()
-        ctx.beginPath()
-        ctx.arc(left + planW * 0.62, top + planH * 0.45, planW * 0.14, Math.PI / 2, Math.PI * 1.5)
-        ctx.stroke()
-        // ribbon window
-        ctx.fillStyle = 'rgba(127, 178, 201, 0.35)'
-        ctx.fillRect(left + 6, top + 6, planW - 12, 4)
+        ctx.fillStyle = 'rgba(127, 178, 201, 0.4)'
+        ctx.fillRect(left + 8, top + 8, planW - 16, 4)
       } else if (layoutId === 'roof') {
-        ctx.strokeStyle = 'rgba(233, 236, 239, 0.45)'
-        ctx.lineWidth = 1.2
-        ctx.strokeRect(left + 4, top + 4, planW - 8, planH - 8)
-        for (let i = 0; i < 5; i++) {
-          ctx.fillStyle = 'rgba(127, 178, 106, 0.3)'
-          ctx.fillRect(left + 10 + i * (planW / 6), top + 12, planW / 9, planH * 0.22)
-          ctx.fillRect(left + 10 + i * (planW / 6), top + planH * 0.64, planW / 9, planH * 0.2)
+        ctx.strokeStyle = 'rgba(233, 236, 239, 0.5)'
+        ctx.strokeRect(left + 8, top + 8, planW - 16, planH - 16)
+        for (let i = 0; i < 4; i++) {
+          ctx.fillStyle = 'rgba(127, 178, 106, 0.35)'
+          ctx.fillRect(left + 14 + i * (planW / 5), top + planH * 0.72, planW / 8, planH * 0.16)
         }
       } else {
-        // Modulor: golden grid + human figure
-        ctx.strokeStyle = 'rgba(233, 236, 239, 0.4)'
-        ctx.lineWidth = 0.8
-        ctx.font = '8px "IBM Plex Mono", monospace'
-        ctx.fillStyle = 'rgba(233, 236, 239, 0.45)'
-        ctx.fillText('2.26 m', left + 6, top - 6)
-        ctx.fillText('1.83 m', left + 6, top + planH + 12)
+        // Modulor: human scale inside the ambit
         const figX = cx
-        const figH = planH * 0.82
+        const figH = planH * 0.62
         const figTop = cy - figH / 2
-        ctx.strokeStyle = `hsla(${hue}, 60%, 72%, 0.6)`
+        ctx.strokeStyle = `hsla(${hue}, 60%, 72%, 0.7)`
         ctx.beginPath()
-        ctx.arc(figX, figTop + figH * 0.09, planH * 0.045, 0, Math.PI * 2)
+        ctx.arc(figX, figTop + figH * 0.09, planH * 0.035, 0, Math.PI * 2)
         ctx.stroke()
         ctx.beginPath()
         ctx.moveTo(figX, figTop + figH * 0.16)
         ctx.lineTo(figX, figTop + figH * 0.56)
-        ctx.moveTo(figX - planW * 0.08, figTop + figH * 0.3)
-        ctx.lineTo(figX + planW * 0.08, figTop + figH * 0.3)
+        ctx.moveTo(figX - planW * 0.06, figTop + figH * 0.3)
+        ctx.lineTo(figX + planW * 0.06, figTop + figH * 0.3)
         ctx.moveTo(figX, figTop + figH * 0.56)
-        ctx.lineTo(figX - planW * 0.06, figTop + figH * 0.9)
+        ctx.lineTo(figX - planW * 0.05, figTop + figH * 0.88)
         ctx.moveTo(figX, figTop + figH * 0.56)
-        ctx.lineTo(figX + planW * 0.06, figTop + figH * 0.9)
+        ctx.lineTo(figX + planW * 0.05, figTop + figH * 0.88)
         ctx.stroke()
+        ctx.fillStyle = 'rgba(233, 236, 239, 0.55)'
+        ctx.font = '7px "IBM Plex Mono", monospace'
+        ctx.fillText('2.26 m', left - 2, top - 4)
+        ctx.fillText('1.83 m', left - 2, top + planH + 10)
       }
       ctx.restore()
 
-      // Gilles Clément garden growing at the edges, scaled by its correlation
+      // vitality flowing from the creature into the traditional dimensions
+      for (let i = 0; i < 90; i++) {
+        const zone = HUMAN_FUNCTION_ZONES[i % HUMAN_FUNCTION_ZONES.length]!
+        const [col, row] = ZONE_POS[zone.id]
+        const tx = left + col * cellW + cellW / 2
+        const ty = top + row * cellH + cellH / 2
+        const phase = (time * 0.25 + i * 0.11) % 1
+        const x = cx + (tx - cx) * phase
+        const y = cy + (ty - cy) * phase
+        ctx.fillStyle = `${ZONE_COLOR[zone.id]}${Math.round(40 + (1 - phase) * 150).toString(16).padStart(2, '0')}`
+        ctx.beginPath()
+        ctx.arc(x, y, 0.8 + (1 - phase) * 1.2, 0, Math.PI * 2)
+        ctx.fill()
+      }
+
+      // Gilles Clément garden at the edge of the ambit
       const garden = corr.gardens[gardenId]
-      ctx.save()
-      ctx.globalAlpha = 0.3 + t * 0.7
       if (gardenId === 'mouvement') {
-        for (let i = 0; i < 26; i++) {
-          const a = (i / 26) * Math.PI * 2 + Math.sin(i * 1.7) * 0.4
-          const rr = Math.max(planW, planH) * (0.52 + ((i * 7) % 10) / 20) * (0.85 + garden * 0.3)
+        for (let i = 0; i < 22; i++) {
+          const a = (i / 22) * Math.PI * 2 + Math.sin(i * 1.7) * 0.5
+          const rr = R * (0.86 + ((i * 7) % 10) / 60) * (0.9 + garden * 0.15)
           const x = cx + Math.cos(a) * rr
-          const y = cy + Math.sin(a) * rr * 0.75
-          ctx.fillStyle = `${GARDEN_COLOR.mouvement}${Math.round(40 + garden * 90).toString(16).padStart(2, '0')}`
+          const y = cy + Math.sin(a) * rr
+          ctx.fillStyle = `${GARDEN_COLOR.mouvement}${Math.round(50 + garden * 120).toString(16).padStart(2, '0')}`
           ctx.beginPath()
-          ctx.arc(x, y, 2 + garden * 4 + (i % 3), 0, Math.PI * 2)
+          ctx.arc(x, y, 1.6 + garden * 3, 0, Math.PI * 2)
           ctx.fill()
         }
       } else if (gardenId === 'tiers') {
         ctx.strokeStyle = `${GARDEN_COLOR.tiers}aa`
-        ctx.lineWidth = 1
-        for (let i = 0; i < 12; i++) {
-          const x = left - 10 + (planW + 20) * (i / 11)
+        for (let i = 0; i < 10; i++) {
+          const a = (i / 10) * Math.PI * 2
           ctx.beginPath()
-          ctx.moveTo(x, top + planH + 4)
-          ctx.lineTo(x + Math.sin(i) * 10, top + planH + 20 + garden * 20)
+          ctx.moveTo(cx + Math.cos(a) * R * 0.94, cy + Math.sin(a) * R * 0.94)
+          ctx.lineTo(cx + Math.cos(a) * R * (1.02 + garden * 0.08), cy + Math.sin(a) * R * (1.02 + garden * 0.08))
           ctx.stroke()
         }
-        ctx.fillStyle = `${GARDEN_COLOR.tiers}66`
-        ctx.fillRect(left - 14, top + planH + 8, planW + 28, 6 + garden * 10)
       } else {
-        const dialR = Math.max(planW, planH) * (0.58 + garden * 0.12)
         for (let i = 0; i < 8; i++) {
           const a0 = (i / 8) * Math.PI * 2
-          ctx.strokeStyle = `${GARDEN_COLOR.planetaire}88`
+          ctx.strokeStyle = `${GARDEN_COLOR.planetaire}77`
           ctx.beginPath()
           ctx.moveTo(cx, cy)
-          ctx.lineTo(cx + Math.cos(a0) * dialR, cy + Math.sin(a0) * dialR * 0.8)
+          ctx.lineTo(cx + Math.cos(a0) * R * 1.02, cy + Math.sin(a0) * R * 1.02)
           ctx.stroke()
         }
         ctx.strokeStyle = `${GARDEN_COLOR.planetaire}bb`
         ctx.beginPath()
-        ctx.ellipse(cx, cy, dialR, dialR * 0.8, 0, 0, Math.PI * 2)
+        ctx.arc(cx, cy, R * 0.95, 0, Math.PI * 2)
         ctx.stroke()
       }
-      ctx.restore()
 
-      // morph meter and labels
-      ctx.fillStyle = 'rgba(233, 236, 239, 0.55)'
-      ctx.font = '8px "IBM Plex Mono", monospace'
-      ctx.fillText(`morph ${Math.round(t * 100)}% · ${spec.label.en} · ${layoutId === 'modulor' ? 'Modulor 1.83/2.26' : 'Le Corbusier'}`, W * 0.06, H - 10)
+      // labels
+      ctx.fillStyle = 'rgba(233, 236, 239, 0.5)'
+      ctx.font = '7.5px "IBM Plex Mono", monospace'
+      ctx.fillText(`ambito ${Math.round(corr.morph * 100)}% · ${layoutId} × ${gardenId}`, 8, H - 8)
       ctx.fillStyle = GARDEN_COLOR[gardenId]
-      ctx.fillText(`${gardenId} · ${Math.round(garden * 100)}%`, W * 0.06, 16)
+      ctx.fillText(`Clément · ${gardenId} ${Math.round(garden * 100)}%`, 8, 14)
 
       if (live) {
         ctx.fillStyle = `hsla(${hue}, 90%, 70%, 0.9)`
         ctx.beginPath()
-        ctx.arc(W - 20, 18, 4, 0, Math.PI * 2)
+        ctx.arc(W - 18, 16, 4, 0, Math.PI * 2)
         ctx.fill()
       }
 
@@ -282,7 +292,7 @@ export function HabitatMorphCanvas(props: HabitatMorphCanvasProps) {
   }, [])
 
   return (
-    <div className="corr-canvas">
+    <div className="cr-ambit-canvas">
       <canvas ref={canvas} />
     </div>
   )

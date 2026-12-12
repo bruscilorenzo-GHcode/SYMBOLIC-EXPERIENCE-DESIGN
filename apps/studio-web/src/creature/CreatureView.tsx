@@ -83,7 +83,7 @@ export function CreatureView() {
   const [functionIntensity, setFunctionIntensity] = useState(1)
   const [autoCycle, setAutoCycle] = useState(false)
   const [edm, setEdm] = useState(0.6)
-  const [panel, setPanel] = useState<'correlation' | 'habitat' | 'city'>('correlation')
+  const [panel, setPanel] = useState<'habitat' | 'city'>('habitat')
   const [evolving, setEvolving] = useState(false)
   const [segmentSeconds, setSegmentSeconds] = useState(30)
   const [elapsed, setElapsed] = useState(0)
@@ -355,50 +355,16 @@ export function CreatureView() {
           <div className="cr-city">
             <div className="cr-city-head">
               <div className="cr-tabs" role="group" aria-label={t('Caso applicativo', 'Use case')}>
-                <button type="button" aria-pressed={panel === 'correlation'} className={panel === 'correlation' ? 'is-active' : ''} onClick={() => setPanel('correlation')}>
-                  {t('Correlazione habitat', 'Habitat correlation')}
-                </button>
                 <button type="button" aria-pressed={panel === 'habitat'} className={panel === 'habitat' ? 'is-active' : ''} onClick={() => setPanel('habitat')}>
-                  {t('Funzioni umane', 'Human functions')}
+                  {t('Habitat / funzioni umane', 'Habitat / human functions')}
                 </button>
                 <button type="button" aria-pressed={panel === 'city'} className={panel === 'city' ? 'is-active' : ''} onClick={() => setPanel('city')}>
                   {t('Città / mobilità', 'City / mobility')}
                 </button>
               </div>
-              <span>
-                {panel === 'correlation'
-                  ? `${pick(bestLayout.label)} · ${pick(bestGarden.label)} — ${t('Le Corbusier × Clément, in sincronia con i parametri', 'Le Corbusier × Clément, in sync with the parameters')}`
-                  : panel === 'habitat'
-                    ? t('La creatura preme sui quattro layout delle funzioni di base.', 'The creature presses on the four layouts of the basic functions.')
-                    : pick(organism.cityRole)}
-              </span>
+              <span>{panel === 'habitat' ? t('La creatura preme sui quattro layout delle funzioni di base.', 'The creature presses on the four layouts of the basic functions.') : pick(organism.cityRole)}</span>
             </div>
-            {panel === 'correlation' ? (
-              <>
-                <HabitatMorphCanvas
-                  mapping={mapping}
-                  correlation={correlation}
-                  layoutId={bestLayout.id}
-                  gardenId={bestGarden.id}
-                  organismId={organismId}
-                  functionId={functionId}
-                  morph={habitatMorph}
-                  playing={playing}
-                />
-                <ul className="cr-mobility cr-mobility--corr">
-                  {HABITAT_LAYOUTS.map((item) => (
-                    <li key={item.id} className={bestLayout.id === item.id ? 'is-active' : ''}>
-                      <span>{pick(item.label)}</span><b>{pct(correlation.layouts[item.id])}</b>
-                    </li>
-                  ))}
-                  {GARDEN_REFERENCES.map((item) => (
-                    <li key={item.id} className={bestGarden.id === item.id ? 'is-active' : ''}>
-                      <span>{pick(item.label)}</span><b>{pct(correlation.gardens[item.id])}</b>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            ) : panel === 'habitat' ? (
+            {panel === 'habitat' ? (
               <>
                 <HabitatOverlay parameters={morphed} mapping={mapping} impact={impact} functionId={functionId} lang={lang} />
                 <ul className="cr-mobility">
@@ -485,10 +451,6 @@ export function CreatureView() {
             ))}
           </ul>
 
-          <p className="cr-eyebrow">{t('Habitat in sincronia', 'Habitat in sync')}</p>
-          <p className="cr-function-now">
-            <b>{pick(bestLayout.label)}</b> × <b>{pick(bestGarden.label)}</b> · {t('morphing', 'morphing')} {Math.round(habitatMorph * 100)}%
-          </p>
           <p className="cr-eyebrow">{t('Obiettivi EDM (dataficazione)', 'EDM objectives (datafication)')}</p>
           <ul className="cr-objectives">
             {(Object.keys(EDM_TARGETS) as Array<keyof typeof EDM_TARGETS>).map((id) => (
@@ -532,6 +494,37 @@ export function CreatureView() {
           </p>
         </aside>
       </div>
+      <section className="cr-ambit" aria-label={t('Habitat come ambito della vitalità abitativa', 'Habitat as the field of habitat vitality')}>
+        <div className="cr-ambit-head">
+          <p className="cr-eyebrow">Habitat · {t('la creatura come ambito della vitalità abitativa', 'the creature as the field of habitat vitality')}</p>
+          <span>{pick(bestLayout.label)} × {pick(bestGarden.label)} · {t('morphing', 'morphing')} {Math.round(habitatMorph * 100)}%</span>
+        </div>
+        <div className="cr-ambit-body">
+          <HabitatMorphCanvas
+            mapping={mapping}
+            correlation={correlation}
+            layoutId={bestLayout.id}
+            gardenId={bestGarden.id}
+            organismId={organismId}
+            functionId={functionId}
+            impact={impact}
+            morph={habitatMorph}
+            playing={playing}
+          />
+          <aside className="cr-ambit-side">
+            <ul className="cr-ambit-zones">
+              {HUMAN_FUNCTION_ZONES.map((zone) => (
+                <li key={zone.id} className={zone.functionId === functionId ? 'is-active' : ''}>
+                  <span>{pick(zone.label)}</span>
+                  <b>{pct(impact.zones[zone.id])}</b>
+                </li>
+              ))}
+            </ul>
+            <p className="cr-ambit-ref"><strong>{pick(bestLayout.author)}</strong> — {pick(bestLayout.reference)}</p>
+            <p className="cr-ambit-ref"><strong>{pick(bestGarden.author)}</strong> — {pick(bestGarden.summary)}</p>
+          </aside>
+        </div>
+      </section>
       <footer className="sys-credit">
         °Space as a living creature° — {t('concept e design DNA', 'concept and design DNA')} <strong>Lorenzo Brusci</strong> · SED
       </footer>

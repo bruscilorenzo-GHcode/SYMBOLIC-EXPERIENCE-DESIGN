@@ -681,3 +681,108 @@
 .cr-mobility--corr {
   grid-template-columns: repeat(2, 1fr);
 }
+
+/* Habitat as the field of habitat vitality, below the creature */
+.cr-ambit {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 16px 8px;
+  border-top: 1px solid rgba(233, 236, 239, 0.14);
+  background: #0a0c0e;
+}
+
+.cr-ambit-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.cr-ambit-head span {
+  font: 400 9px/1.4 'IBM Plex Mono', ui-monospace, monospace;
+  color: rgba(233, 236, 239, 0.55);
+}
+
+.cr-ambit-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 10px;
+  min-height: 0;
+}
+
+.cr-ambit-canvas {
+  height: 260px;
+  border: 1px solid rgba(233, 236, 239, 0.14);
+  overflow: hidden;
+}
+
+.cr-ambit-canvas canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.cr-ambit-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+.cr-ambit-zones {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cr-ambit-zones li {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 6px;
+  border: 1px solid rgba(233, 236, 239, 0.12);
+  font: 400 8px/1 'IBM Plex Mono', ui-monospace, monospace;
+  color: rgba(233, 236, 239, 0.6);
+}
+
+.cr-ambit-zones li.is-active {
+  border-color: #f0b98a;
+  color: #f0b98a;
+}
+
+.cr-ambit-zones b {
+  color: #a9e2d6;
+  font-weight: 500;
+}
+
+.cr-ambit-ref {
+  margin: 0;
+  font-size: 9px;
+  line-height: 1.5;
+  color: rgba(233, 236, 239, 0.5);
+}
+
+.cr-ambit-ref strong {
+  color: #f0b98a;
+  font-weight: 500;
+}
+
+@media (max-width: 1000px) {
+  .cr-ambit-body {
+    grid-template-columns: 1fr;
+  }
+
+  .cr-ambit-canvas {
+    height: 220px;
+  }
+
+  .cr-ambit-side {
+    display: none;
+  }
+}
