@@ -177,6 +177,11 @@ export function CreatureView() {
     audition.current?.stopAllPatches()
   }
 
+  const loopPatch = (seed: number): void => {
+    audition.current?.stopPatch(seed)
+    void startPatch(seed)
+  }
+
   const closeSpace = (): void => {
     clearPatches()
     setSpaceOpen(false)
@@ -625,6 +630,7 @@ export function CreatureView() {
           onDisrupt={triggerDisrupt}
           onStreetDisrupt={triggerStreetDisrupt}
           onPatch={(seed) => void startPatch(seed)}
+          onLoopPatch={(seed) => loopPatch(seed)}
           onClearPatches={clearPatches}
           onClose={closeSpace}
         />

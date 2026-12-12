@@ -21,6 +21,7 @@ import {
   HABITAT_LAYOUTS,
   HABITAT_ORGANS,
   HUMAN_FUNCTION_ZONES,
+  ORGANISM_TEXTURES,
   STREET_CONTEXT,
   creatureComplexity,
   creaturePalette,
@@ -53,6 +54,7 @@ interface SpaceProps {
   onDisrupt?: (zone: HumanFunctionZone) => void
   onStreetDisrupt?: (label: string) => void
   onPatch?: (seed: number) => void
+  onLoopPatch?: (seed: number) => void
   onClearPatches?: () => void
 }
 
@@ -73,7 +75,21 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
   const [patchMode, setPatchMode] = useState(false)
   const [lines, setLines] = useState<Array<{ id: number; x1: number; y1: number; x2: number; y2: number }>>([])
   const [drawing, setDrawing] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null)
+  const [loopOn, setLoopOn] = useState(false)
+  const [gestureCount, setGestureCount] = useState(0)
+  const [loopTick, setLoopTick] = useState(0)
+  const [disruptTick, setDisruptTick] = useState(0)
   const patchCounter = useRef(0)
+  const gesturesRef = useRef<Array<{ kind: 'disrupt'; zone: HumanFunctionZone } | { kind: 'street'; label: string } | { kind: 'patch'; seed: number }>>([])
+  const loopIndex = useRef(0)
+  const callbacks = useRef({ onDisrupt: space.onDisrupt, onStreetDisrupt: space.onStreetDisrupt, onLoopPatch: space.onLoopPatch })
+  callbacks.current = { onDisrupt: space.onDisrupt, onStreetDisrupt: space.onStreetDisrupt, onLoopPatch: space.onLoopPatch }
+
+  const recordGesture = (gesture: (typeof gesturesRef.current)[number]): void => {
+    if (gesturesRef.current.length >= 24) gesturesRef.current.shift()
+    gesturesRef.current.push(gesture)
+    setGestureCount(gesturesRef.current.length)
+  }
   const cancelRig = useRef(false)
   const palette = useMemo(() => creaturePalette(space.parameters, space.mapping, space.functionId), [space.parameters, space.mapping, space.functionId])
   const complexity = useMemo(() => creatureComplexity(space.parameters, space.mapping), [space.parameters, space.mapping])
@@ -97,6 +113,8 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
 
   const handleDisrupt = (zone: HumanFunctionZone): void => {
     space.onDisrupt?.(zone)
+    setDisruptTick((value) => value + 1)
+    recordGesture({ kind: 'disrupt', zone })
     setEvents((previous) => [`DISRUPT · ${HABITAT_ORGANS[zone].metaphor.en}`, ...previous].slice(0, 3))
   }
 
@@ -106,11 +124,17 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
     setLines([])
     setDrawing(null)
     setPatchMode(false)
+    setLoopOn(false)
+    gesturesRef.current = []
+    setGestureCount(0)
+    loopIndex.current = 0
     space.onClearPatches?.()
   }
 
   const handleStreet = (label: string): void => {
     space.onStreetDisrupt?.(label)
+    setDisruptTick((value) => value + 1)
+    recordGesture({ kind: 'street', label })
     setEvents((previous) => [`DISRUPT · MG Road · ${label}`, ...previous].slice(0, 3))
   }
 
@@ -126,15 +150,49 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
     const id = patchCounter.current
     setLines((previous) => [...previous, { id, ...drawing }])
     setEvents((previous) => [`PATCH ${String(id).padStart(2, '0')} · ${t('suono continuo', 'continuous tone')}`, ...previous].slice(0, 3))
-    space.onPatch?.(Date.now() + id)
+    const seed = Date.now() + id
+    space.onPatch?.(seed)
+    recordGesture({ kind: 'patch', seed })
     setDrawing(null)
   }
 
   const clearLines = (): void => {
     setLines([])
     setDrawing(null)
+    setLoopOn(false)
+    gesturesRef.current = []
+    setGestureCount(0)
+    loopIndex.current = 0
     space.onClearPatches?.()
   }
+
+  // Loop: replay the recorded gestures, one every two beats. Each replay is a
+  // new random glitch (the disruption engine is always different), so the
+  // interference evolves with the autonomous organism.
+  useEffect(() => {
+    if (!loopOn) return
+    const interval = Math.max(380, (60000 / Math.max(50, space.mapping.sound.tempoBpm)) * 2)
+    const timer = window.setInterval(() => {
+      const list = gesturesRef.current
+      if (list.length === 0) return
+      if (Math.random() < 0.12) return
+      const gesture = list[loopIndex.current % list.length]!
+      loopIndex.current += 1
+      setDisruptTick((value) => value + 1)
+      if (gesture.kind === 'disrupt') {
+        callbacks.current.onDisrupt?.(gesture.zone)
+        setEvents((previous) => [`LOOP · ${HABITAT_ORGANS[gesture.zone].metaphor.en}`, ...previous].slice(0, 3))
+      } else if (gesture.kind === 'street') {
+        callbacks.current.onStreetDisrupt?.(gesture.label)
+        setEvents((previous) => [`LOOP · MG Road · ${gesture.label}`, ...previous].slice(0, 3))
+      } else {
+        callbacks.current.onLoopPatch?.(gesture.seed)
+        setEvents((previous) => [`LOOP · PATCH`, ...previous].slice(0, 3))
+      }
+      setLoopTick((value) => value + 1)
+    }, interval)
+    return () => window.clearInterval(timer)
+  }, [loopOn, space.mapping.sound.tempoBpm])
 
   const changeHabitatPreset = (next: HabitatPreset): void => {
     cancelRig.current = false
@@ -168,6 +226,7 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
               palette={palette}
               complexity={complexity}
               disruptLevel={space.disruptLevel ?? 0}
+              disruptTick={disruptTick}
               onDisrupt={handleDisrupt}
             />
           ) : (
@@ -178,6 +237,7 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
               palette={palette}
               complexity={complexity}
               conditionId={space.conditionId}
+              disruptTick={disruptTick}
               onInterfere={handleStreet}
             />
           )}
@@ -204,7 +264,7 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
           />
         </Canvas>
 
-        <svg className="hsp3d-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <svg className={`hsp3d-lines${loopOn ? ' is-looping' : ''}`} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" data-tick={loopTick}>
           {lines.map((line, index) => (
             <line
               key={line.id}
@@ -300,6 +360,17 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
           <button type="button" className={patchMode ? 'is-active' : ''} onClick={() => setPatchMode((value) => !value)}>
             {patchMode ? t('Traccia: ON', 'Draw: ON') : t('Traccia linee', 'Draw lines')}
           </button>
+          <button
+            type="button"
+            className={loopOn ? 'is-loop' : ''}
+            onClick={() => {
+              setLoopOn((value) => !value)
+              loopIndex.current = 0
+            }}
+            title={t('Ripete i gesti registrati', 'Repeats the recorded gestures')}
+          >
+            {loopOn ? t('Loop: ON', 'Loop: ON') : t('Loop: OFF', 'Loop: OFF')} · {gestureCount}
+          </button>
           <button type="button" onClick={clearLines}>
             {t('Pulisci', 'Clear')}
           </button>
@@ -322,7 +393,7 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
         <div className="hsp3d-disrupt" style={{ opacity: (space.disruptLevel ?? 0) * 0.35 }} aria-hidden="true" />
         <p className="hsp3d-hint">
           {t(
-            'Trascina per esplorare · clicca organi o strada per un glitch · Traccia linee per suoni continui · ESC per chiudere',
+            'Trascina per esplorare · clicca organi o strada per un glitch · Traccia linee · Loop per ripetere i gesti · ESC per chiudere',
             'Drag to explore · the view stays where you leave it · colours and hecticness follow the creature · ESC to close',
           )}
         </p>
@@ -345,6 +416,7 @@ function HabitatScene({
   palette,
   complexity,
   disruptLevel,
+  disruptTick,
   onDisrupt,
 }: {
   mapping: CreatureMapping
@@ -358,6 +430,7 @@ function HabitatScene({
   palette: CreaturePalette
   complexity: number
   disruptLevel: number
+  disruptTick: number
   onDisrupt: (zone: HumanFunctionZone) => void
 }) {
   const house = useRef<THREE.Group>(null)
@@ -412,6 +485,7 @@ function HabitatScene({
           palette={palette}
           form={habitatOrganForm(zone.id, organismId, parameters, mapping)}
           disruptLevel={disruptLevel}
+          disruptTick={disruptTick}
           onDisrupt={onDisrupt}
         />
       ))}
@@ -442,6 +516,7 @@ function OrganChamber({
   palette,
   form,
   disruptLevel,
+  disruptTick,
   onDisrupt,
 }: {
   zone: { id: HumanFunctionZone; label: { it: string; en: string }; functionId: LivingFunctionId }
@@ -453,10 +528,40 @@ function OrganChamber({
   palette: CreaturePalette
   form: HabitatOrganForm
   disruptLevel: number
+  disruptTick: number
   onDisrupt: (zone: HumanFunctionZone) => void
 }) {
   const group = useRef<THREE.Group>(null)
+  const organWrap = useRef<THREE.Group>(null)
+  const morphScale = useRef(1)
+  const morphPhase = useRef<'idle' | 'shrink' | 'grow'>('idle')
+  const [morph, setMorph] = useState(0)
   const [x, z] = ROOM_POS[zone.id]
+
+  // Disruptive events morph the inhabiting metaphor: the organ changes its
+  // organic texture with a shrink/grow gesture.
+  useEffect(() => {
+    if (disruptTick <= 0) return
+    morphPhase.current = 'shrink'
+    setMorph((value) => value + 1)
+  }, [disruptTick])
+
+  useFrame((_, delta) => {
+    if (!organWrap.current) return
+    if (morphPhase.current === 'shrink') {
+      morphScale.current = Math.max(0.25, morphScale.current - delta * 4)
+      if (morphScale.current <= 0.26) morphPhase.current = 'grow'
+    } else if (morphPhase.current === 'grow') {
+      morphScale.current = Math.min(1, morphScale.current + delta * 3)
+      if (morphScale.current >= 1) morphPhase.current = 'idle'
+    }
+    organWrap.current.scale.setScalar(morphScale.current)
+    organWrap.current.rotation.y += delta * (morphPhase.current === 'idle' ? 0 : 3)
+  })
+
+  const textures = Object.values(ORGANISM_TEXTURES)
+  const morphForm: HabitatOrganForm =
+    morph > 0 ? { ...form, texture: textures[(form.seed + morph) % textures.length]! } : form
   useFrame(() => {
     if (!group.current) return
     const breath = (Math.sin(pulse.current * Math.PI * 2 + index) + 1) / 2
@@ -487,7 +592,9 @@ function OrganChamber({
         <ringGeometry args={[1.26 + vitality * 0.06, 1.32 + vitality * 0.06, 28]} />
         <meshBasicMaterial color={active ? palette.accents[0] : palette.accents[1]} transparent opacity={0.7} />
       </mesh>
-      <OrganicOrgan form={form} palette={palette} active={active} conditionId={conditionId} pulse={pulse} disruptLevel={disruptLevel} />
+      <group ref={organWrap}>
+        <OrganicOrgan form={morphForm} palette={palette} active={active} conditionId={conditionId} pulse={pulse} disruptLevel={disruptLevel} />
+      </group>
       {conditionId === 'crisis' && active ? (
         <mesh position={[0, 0.2, 0]}>
           <icosahedronGeometry args={[0.9, 1]} />
@@ -816,6 +923,7 @@ function StreetScene({
   palette,
   complexity,
   conditionId,
+  disruptTick,
   onInterfere,
 }: {
   mapping: CreatureMapping
@@ -824,9 +932,11 @@ function StreetScene({
   palette: CreaturePalette
   complexity: number
   conditionId: ConditionId | null
+  disruptTick: number
   onInterfere: (label: string) => void
 }) {
   const roadRef = useRef<THREE.Group>(null)
+  const [types, setTypes] = useState<Vehicle['type'][]>([])
   const human = useRef<THREE.Group>(null)
   const vehicles = useMemo<Vehicle[]>(() => {
     const list: Vehicle[] = []
@@ -843,6 +953,12 @@ function StreetScene({
     }
     return list
   }, [profile.vehicles])
+
+  // Disruptive events make the vehicles morph into one another.
+  useEffect(() => {
+    if (disruptTick <= 0) return
+    setTypes(vehicles.map(() => (['bus', 'auto', 'car', 'scooter'][Math.floor(Math.random() * 4)] as Vehicle['type'])))
+  }, [disruptTick, vehicles])
 
   useFrame((state, delta) => {
     const t = state.clock.elapsedTime
@@ -947,7 +1063,7 @@ function StreetScene({
               onInterfere(vehicle.type)
             }}
           >
-            <Vehicle type={vehicle.type} palette={palette} conditionId={conditionId} />
+            <Vehicle type={types[i] ?? vehicle.type} palette={palette} conditionId={conditionId} />
           </group>
         ))}
       </group>
@@ -986,53 +1102,122 @@ function laneX(lane: number): number {
 }
 
 function Vehicle({ type, palette, conditionId }: { type: Vehicle['type']; palette: CreaturePalette; conditionId: ConditionId | null }) {
-  const color = type === 'bus' ? palette.accents[0] : type === 'auto' ? palette.rooms[1] : type === 'car' ? palette.rooms[0] : palette.rooms[3]
+  const [displayed, setDisplayed] = useState<Vehicle['type']>(type)
+  const [phase, setPhase] = useState<'idle' | 'shrink' | 'grow'>('idle')
+  const group = useRef<THREE.Group>(null)
+  const scale = useRef(1)
+  const target = useRef(type)
+
+  useEffect(() => {
+    target.current = type
+    if (type !== displayed) setPhase('shrink')
+  }, [type, displayed])
+
+  useFrame((state, delta) => {
+    if (phase === 'shrink') {
+      scale.current = Math.max(0.18, scale.current - delta * 5)
+      if (scale.current <= 0.2) {
+        setDisplayed(target.current)
+        setPhase('grow')
+      }
+    } else if (phase === 'grow') {
+      scale.current = Math.min(1, scale.current + delta * 3)
+      if (scale.current >= 1) setPhase('idle')
+    }
+    if (group.current) {
+      group.current.scale.setScalar(scale.current)
+      group.current.rotation.y += delta * (phase === 'idle' ? 0.15 : 3.5)
+      group.current.position.y = Math.sin(state.clock.elapsedTime * 2 + scale.current * 4) * 0.03 * (conditionId === 'crisis' ? 3 : 1)
+    }
+  })
+
+  const color = displayed === 'bus' ? palette.accents[0] : displayed === 'auto' ? palette.rooms[1] : displayed === 'car' ? palette.rooms[0] : palette.rooms[3]
+  const glow = palette.human
+
   return (
-    <group>
-      {type === 'bus' ? (
-        <>
-          <mesh position={[0, 0.45, 0]}>
-            <boxGeometry args={[1.1, 0.8, 3.4]} />
-            <meshBasicMaterial color={color} />
+    <group ref={group}>
+      {displayed === 'bus' ? (
+        <group>
+          <mesh scale={[1.25, 0.55, 2.6]}>
+            <sphereGeometry args={[0.5, 10, 8]} />
+            <meshBasicMaterial color={color} wireframe={false} />
           </mesh>
-          <mesh position={[0, 0.5, 1.71]}>
-            <planeGeometry args={[0.8, 0.35]} />
-            <meshBasicMaterial color={palette.human} />
+          <mesh position={[0, 0.36, 0]} scale={[0.9, 0.35, 1.9]}>
+            <sphereGeometry args={[0.5, 8, 6]} />
+            <meshBasicMaterial color={glow} wireframe />
           </mesh>
-        </>
-      ) : type === 'auto' ? (
-        <>
-          <mesh position={[0, 0.35, 0]}>
-            <boxGeometry args={[0.7, 0.6, 1.2]} />
-            <meshBasicMaterial color={color} />
+          {[-0.9, 0.9].map((x) =>
+            [-1.4, 1.4].map((z) => (
+              <mesh key={`${x}-${z}`} position={[x, -0.25, z]} rotation={[Math.PI / 2, 0, 0]}>
+                <torusGeometry args={[0.22, 0.06, 5, 10]} />
+                <meshBasicMaterial color={palette.accents[1]} />
+              </mesh>
+            )),
+          )}
+          <mesh position={[0, 0.55, 0.5]}>
+            <sphereGeometry args={[0.16, 6, 6]} />
+            <meshBasicMaterial color={glow} />
           </mesh>
-          <mesh position={[0, 0.7, 0]}>
-            <boxGeometry args={[0.72, 0.3, 1.22]} />
-            <meshBasicMaterial color={palette.accents[1]} wireframe />
+        </group>
+      ) : displayed === 'auto' ? (
+        <group>
+          <mesh scale={[0.8, 1, 1.3]}>
+            <icosahedronGeometry args={[0.55, 1]} />
+            <meshBasicMaterial color={color} wireframe={false} />
           </mesh>
-        </>
-      ) : type === 'car' ? (
-        <>
-          <mesh position={[0, 0.3, 0]}>
-            <boxGeometry args={[0.8, 0.45, 1.7]} />
-            <meshBasicMaterial color={color} />
+          <mesh position={[0, 0.45, 0]} rotation={[0, 0, Math.PI / 6]}>
+            <coneGeometry args={[0.3, 0.5, 5]} />
+            <meshBasicMaterial color={palette.accents[1]} />
           </mesh>
-          <mesh position={[0, 0.6, -0.1]}>
-            <boxGeometry args={[0.7, 0.35, 0.8]} />
+          <mesh position={[0, 0.1, 0.75]}>
+            <sphereGeometry args={[0.13, 6, 6]} />
+            <meshBasicMaterial color={glow} />
+          </mesh>
+          <mesh position={[0, -0.42, 0]} scale={[1.1, 0.2, 1.6]}>
+            <sphereGeometry args={[0.4, 8, 6]} />
             <meshBasicMaterial color={palette.accents[2]} wireframe />
           </mesh>
-        </>
-      ) : (
-        <>
-          <mesh position={[0, 0.3, 0]}>
-            <boxGeometry args={[0.25, 0.25, 1.1]} />
+        </group>
+      ) : displayed === 'car' ? (
+        <group>
+          <mesh scale={[1, 0.5, 1.8]}>
+            <sphereGeometry args={[0.5, 12, 8]} />
             <meshBasicMaterial color={color} />
           </mesh>
-          <mesh position={[0, 0.58, 0]}>
-            <sphereGeometry args={[0.12, 6, 6]} />
-            <meshBasicMaterial color={palette.human} />
+          <mesh position={[0, 0.3, 0]} scale={[0.7, 0.3, 1.1]}>
+            <sphereGeometry args={[0.5, 8, 6]} />
+            <meshBasicMaterial color={palette.accents[2]} wireframe />
           </mesh>
-        </>
+          {[-0.45, 0.45].map((x) => (
+            <mesh key={x} position={[x, 0.55, -0.7]} rotation={[0, 0, x > 0 ? -0.4 : 0.4]}>
+              <coneGeometry args={[0.08, 0.5, 4]} />
+              <meshBasicMaterial color={palette.accents[0]} />
+            </mesh>
+          ))}
+          <mesh position={[0, 0.15, 0.85]}>
+            <sphereGeometry args={[0.1, 6, 6]} />
+            <meshBasicMaterial color={glow} />
+          </mesh>
+        </group>
+      ) : (
+        <group>
+          <mesh scale={[0.3, 0.25, 1.1]}>
+            <sphereGeometry args={[0.5, 8, 6]} />
+            <meshBasicMaterial color={color} wireframe />
+          </mesh>
+          <mesh position={[0, 0.65, 0]}>
+            <sphereGeometry args={[0.16, 6, 6]} />
+            <meshBasicMaterial color={glow} />
+          </mesh>
+          <mesh position={[0, 0.35, 0]} rotation={[0.2, 0, 0]}>
+            <cylinderGeometry args={[0.04, 0.05, 0.5, 5]} />
+            <meshBasicMaterial color={palette.accents[0]} />
+          </mesh>
+          <mesh position={[0, 0.1, -0.4]} rotation={[Math.PI / 2, 0, 0]}>
+            <torusGeometry args={[0.18, 0.04, 5, 10]} />
+            <meshBasicMaterial color={palette.accents[1]} />
+          </mesh>
+        </group>
       )}
       {conditionId === 'crisis' ? (
         <mesh position={[0, 0.7, 0]}>

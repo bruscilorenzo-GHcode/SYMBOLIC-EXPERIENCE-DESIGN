@@ -80,3 +80,14 @@ Rigenerazione o Alleanza genera un **evento disruptive**.
   resta sullo schermo e genera un **suono continuo microtonale** che deriva d'altezza in modo
   casuale finché non premi *Pulisci*. Più linee = più voci continue; chiudere l'overlay ferma
   tutti i suoni. La modalità disegno sospende l'orbita, così il gesto non muove la camera.
+
+## Loop e morfosi organica
+
+- **Loop on/off**: i gesti registrati (disruption su organi o strada, linee tracciate) vengono
+  ripetuti automaticamente, uno ogni due battiti (con piccole pause organiche). Ogni replay è
+  un nuovo glitch casuale; le linee vengono riattivate con nuova altezza. Serve a strategizzare
+  l'interferenza con la vita organica che evolve da sola. *Pulisci* ferma tutto.
+- **La creatura influenza l'habitat**: a ogni evento disruptive i veicoli di MG Road hanno forme
+  fantasy-organiche (pod, teardrop, tendrili) e **mor fano l'uno nell'altro** (shrink, cambio
+  forma, ritorno); anche gli organi dell'habitat cambiano texture/organismo con un gesto di
+  shrink/grow, così l'idea di abitare muta con gli eventi.

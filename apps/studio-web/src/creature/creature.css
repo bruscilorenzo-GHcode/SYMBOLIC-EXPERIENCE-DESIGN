@@ -1100,3 +1100,19 @@ body.cr-space-open {
   cursor: crosshair;
   touch-action: none;
 }
+
+.hsp3d-patchbar button.is-loop {
+  background: #ffe14d;
+  border-color: #ffe14d;
+  color: #120a2a;
+}
+
+.hsp3d-lines.is-looping line {
+  animation: hsp3d-dash 1.2s linear infinite;
+}
+
+@keyframes hsp3d-dash {
+  to {
+    stroke-dashoffset: -8;
+  }
+}
