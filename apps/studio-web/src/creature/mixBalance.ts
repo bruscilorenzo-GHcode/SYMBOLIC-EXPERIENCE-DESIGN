@@ -16,3 +16,7 @@ export function spectralGainWeight(index: number): number {
   // Higher partials are progressively quieter, reinforcing the tilt.
   return 1 / (1 + index * 0.35)
 }
+
+/** Drawn patch lines are a soloist: +3 dB above the rest of the piece. */
+export const PATCH_SOLO_DB = 3
+export const PATCH_SOLO_GAIN = 10 ** (PATCH_SOLO_DB / 20)

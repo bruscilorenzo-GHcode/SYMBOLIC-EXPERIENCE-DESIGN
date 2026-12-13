@@ -116,6 +116,10 @@ export interface CreatureSoundMapping {
   clusterSize: number
   /** Staccato/stabbing character, 0..1. */
   stab: number
+  /** 0 = deconstructed glitch drums, 1 = stable minimal-techno drums. */
+  drumRegularity: number
+  /** Probability of a minimal-techno pause (a bar without drums). */
+  drumBreak: number
   /** Spectral richness of the microtonal field, 0..1. */
   spectral: number
   /** Modular-synth family used by this creature. */
@@ -461,6 +465,8 @@ export function creatureMapping(
       clusterRate,
       clusterSize,
       stab,
+      drumRegularity: round(clamp01((edm - 0.1) / 0.75)),
+      drumBreak: round(clamp01((edm - 0.45) / 0.55) * (0.3 + variation * 0.7)),
       spectral: round(clamp01(profile.spectral * 0.6 + parameters.irritability * 0.2 + edm * 0.2)),
       timbre: profile.timbre,
       pitchMinHz: profile.pitchRange[0],

@@ -70,6 +70,10 @@ describe('creature cross-ontology', () => {
       expect(mapping.sound.clusterSize).toBeLessThanOrEqual(8)
       expect(mapping.sound.stab).toBeGreaterThanOrEqual(0)
       expect(mapping.sound.stab).toBeLessThanOrEqual(1)
+      expect(mapping.sound.drumRegularity).toBeGreaterThanOrEqual(0)
+      expect(mapping.sound.drumRegularity).toBeLessThanOrEqual(1)
+      expect(mapping.sound.drumBreak).toBeGreaterThanOrEqual(0)
+      expect(mapping.sound.drumBreak).toBeLessThanOrEqual(1)
       expect(mapping.sound.breathSeconds).toBeGreaterThanOrEqual(4)
       expect(mapping.sound.breathSeconds).toBeLessThanOrEqual(11)
     }
@@ -353,6 +357,10 @@ describe('living functions drive the music', () => {
       expect(mapping.sound.clusterSize).toBeLessThanOrEqual(8)
       expect(mapping.sound.stab).toBeGreaterThanOrEqual(0)
       expect(mapping.sound.stab).toBeLessThanOrEqual(1)
+      expect(mapping.sound.drumRegularity).toBeGreaterThanOrEqual(0)
+      expect(mapping.sound.drumRegularity).toBeLessThanOrEqual(1)
+      expect(mapping.sound.drumBreak).toBeGreaterThanOrEqual(0)
+      expect(mapping.sound.drumBreak).toBeLessThanOrEqual(1)
       const harmonic = mapping.sound.tuningCents.filter((cents) => cents !== 0 && cents % 100 === 0)
       expect(harmonic).toHaveLength(0)
     }
@@ -575,5 +583,16 @@ describe('slow evolution (techno-minimal)', () => {
     expect(mid.tuningCents).toEqual(a.tuningCents)
     expect(next.baseHz).not.toBe(a.baseHz)
     expect(EVOLUTION_STEP_SECONDS).toBeGreaterThanOrEqual(120)
+  })
+})
+
+describe('drumming follows the EDM fader', () => {
+  it('is deconstructed at minimum and stable with breaks at maximum', () => {
+    const low = creatureMapping(base, { edmTendency: 0 })
+    const high = creatureMapping(base, { edmTendency: 1 })
+    expect(low.sound.drumRegularity).toBeLessThan(0.2)
+    expect(high.sound.drumRegularity).toBeGreaterThan(0.8)
+    expect(low.sound.drumBreak).toBe(0)
+    expect(high.sound.drumBreak).toBeGreaterThan(0.2)
   })
 })

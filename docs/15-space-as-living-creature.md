@@ -194,3 +194,13 @@ Niente filamenti medio-acuti continui: il banco spettrale automatico è silenzia
 è minimo e l'alone frattale compare **solo durante un gesto manuale** (click su organi/strada,
 linee tracciate). I glitch automatici sono rari (rate ridotti a ~15% di prima); gli eventi
 rapidi e luminosi restano appannaggio dell'utente, come nella versione precedente.
+
+## Drumming e linee soliste
+
+- **EDM minimo → drumming decostruito-glitch**: niente griglia fissa, colpi frammentati,
+  stutter e glitch irregolari. **EDM massimo → drumming stabile minimal-techno**: four-on-floor,
+  hat in evoluzione leggera, pause di una battuta ogni frase (probabilità `drumBreak`).
+  Il comportamento è esposto da `drumRegularity` e `drumBreak`.
+- **Linee disegnate = solista**: il bus delle linee è a **+3 dB** rispetto al resto del brano
+  (`PATCH_SOLO_GAIN`), con tratto più spesso e glow; ogni linea porta l’etichetta `SOLO nn`.
+  Restano attive finché non premi Pulisci; Loop le riattiva con nuova altezza.

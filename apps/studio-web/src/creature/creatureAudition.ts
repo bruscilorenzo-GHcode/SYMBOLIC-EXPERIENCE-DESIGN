@@ -1,5 +1,5 @@
 import type { CreatureSoundMapping } from '@aura-spec/creature'
-import { MIX_BALANCE, spectralGainWeight } from './mixBalance'
+import { MIX_BALANCE, PATCH_SOLO_GAIN, spectralGainWeight } from './mixBalance'
 
 const MAX_VOICES = 8
 
@@ -37,6 +37,7 @@ export class CreatureAudition {
   private midPeak: BiquadFilterNode | null = null
   private highShelf: BiquadFilterNode | null = null
   private autoGain: GainNode | null = null
+  private patchBus: GainNode | null = null
   private autoVolumeTimer: number | null = null
   private autoVolumeEnabled = false
   private recordDest: MediaStreamAudioDestinationNode | null = null
@@ -129,6 +130,10 @@ export class CreatureAudition {
     const musicGain = context.createGain()
     musicGain.gain.value = 1
     filter.connect(musicGain).connect(master)
+    const patchBus = context.createGain()
+    patchBus.gain.value = PATCH_SOLO_GAIN
+    patchBus.connect(musicGain)
+    this.patchBus = patchBus
     const recordDest = context.createMediaStreamDestination()
     compressor.connect(recordDest)
     this.recordDest = recordDest
@@ -301,7 +306,7 @@ export class CreatureAudition {
     osc.frequency.value = mapping.baseHz * octave * 2 ** (cents / 1200)
     const gain = context.createGain()
     gain.gain.value = 0
-    osc.connect(gain).connect(this.musicGain)
+    osc.connect(gain).connect(this.patchBus ?? this.musicGain)
     osc.start()
     gain.gain.linearRampToValueAtTime(0.018 + Math.random() * 0.035, context.currentTime + 0.5)
     const timer = window.setInterval(() => {
@@ -429,6 +434,7 @@ export class CreatureAudition {
     this.midPeak = null
     this.highShelf = null
     this.autoGain = null
+    this.patchBus = null
     this.recordDest = null
     this.breathLfo = null
     this.breathDepth = null
@@ -521,47 +527,56 @@ export class CreatureAudition {
     if (!this.context || !this.mapping) return
     const mapping = this.mapping
     const step = this.drumStep % 16
-    const bar = Math.floor(this.drumStep / 16) % 8
+    const bar = Math.floor(this.drumStep / 16)
     this.drumStep += 1
-    const drop = bar >= 4
     const level = mapping.drumIntensity
+    const regularity = mapping.drumRegularity
+    document.documentElement.dataset.creatureDrums = regularity > 0.65 ? 'stable' : regularity < 0.35 ? 'deconstructed' : 'mixed'
 
-    // Sleeping: almost no percussion, stable drones; a soft pulse every four bars.
-    if (mapping.droneStability > 0.8) {
-      if (bar % 4 === 0 && step === 0) this.kick(level * 0.35)
-      if (bar % 2 === 0 && step === 8) this.hat(level * 0.12)
-      if (step === 14 && Math.random() < mapping.variation * 0.15) this.glitchSnare(level * 0.08)
+    // Minimal-techno pauses at high EDM: a whole bar without drums.
+    if (regularity > 0.55 && bar % 16 === 15 && Math.random() < mapping.drumBreak) return
+
+    if (regularity < 0.35) {
+      // Deconstructed-glitch: no grid, fragmented hits, stutters.
+      if (Math.random() < 0.05 + mapping.energy * 0.05) this.kick(level * (0.4 + Math.random() * 0.6))
+      if (Math.random() < 0.2 + mapping.energy * 0.15) this.hat(level * (0.25 + Math.random() * 0.5))
+      if (Math.random() < 0.06) this.clap(level * 0.4)
+      if (Math.random() < 0.05) this.glitchSnare(level * 0.4)
+      if (Math.random() < mapping.offbeatBass * 0.4) this.offbeatBass(level * mapping.offbeatBass)
+      if (Math.random() < 0.03) {
+        // short stutter
+        this.hat(level * 0.35)
+        window.setTimeout(() => this.hat(level * 0.28), 55)
+        window.setTimeout(() => this.hat(level * 0.2), 110)
+      }
       return
     }
 
-    if (mapping.fourOnFloor) {
+    if (regularity > 0.65) {
+      // Stable minimal techno: steady kick, evolving hats, rare breaks.
       if (step % 4 === 0) this.kick(level)
-    } else if (step === 0 || step === 8) {
-      this.kick(level * 0.85)
+      else if (step === 8 && bar % 8 === 7) this.kick(level * 0.6)
+      if (step % 2 === 0) this.hat(level * (bar % 4 < 2 ? 0.55 : 0.4))
+      if ((step === 4 || step === 12) && mapping.clap > 0.25) this.clap(level * 0.5)
+      if (step === 14 && bar % 8 === 7 && Math.random() < 0.5) this.glitchSnare(level * 0.25)
+      if (mapping.offbeatBass > 0.4 && (step === 2 || step === 6 || step === 10 || step === 14)) this.offbeatBass(level * mapping.offbeatBass)
+      return
     }
 
+    // Mixed middle ground.
+    if (mapping.fourOnFloor && step % 4 === 0) this.kick(level)
+    else if (!mapping.fourOnFloor && (step === 0 || step === 8)) this.kick(level * 0.85)
+    else if (Math.random() < 0.08 * (1 - regularity)) this.kick(level * 0.5)
     if (mapping.hatDensity > 0.65) {
-      if (step % 2 === 0 || (drop && step % 4 === 2)) this.hat(level * 0.7)
+      if (step % 2 === 0) this.hat(level * 0.6)
     } else if (step % 4 === 2) {
-      this.hat(level * 0.6)
+      this.hat(level * 0.5)
     }
-
-    if (drop && mapping.clap > 0.35 && (step === 4 || step === 12)) this.clap(level * 0.6)
-    if (mapping.offbeatBass > 0.45 && (step === 2 || step === 6 || step === 10 || step === 14)) {
-      this.offbeatBass(level * mapping.offbeatBass)
-    }
-    if (drop && step === 14 && Math.random() < mapping.variation * 0.5) {
-      this.glitchSnare(level * 0.5)
-    }
-    if (mapping.stab > 0.55 && (step === 13 || step === 15) && Math.random() < mapping.stab * 0.6) {
-      this.hat(level * 0.45)
-    }
+    if (mapping.clap > 0.35 && (step === 4 || step === 12)) this.clap(level * 0.5)
+    if (mapping.offbeatBass > 0.45 && (step === 2 || step === 6 || step === 10 || step === 14)) this.offbeatBass(level * mapping.offbeatBass)
+    if (step === 14 && Math.random() < mapping.variation * 0.4) this.glitchSnare(level * 0.4)
   }
 
-  /**
-   * Sudden microtonal accents: short pitched blips on the tuning set, never on
-   * the semitone grid. Their rate follows the living function.
-   */
   private scheduleAccent(): void {
     if (!this.playing || !this.context || !this.musicGain || !this.mapping) return
     const mapping = this.mapping
@@ -576,7 +591,7 @@ export class CreatureAudition {
     osc.frequency.setValueAtTime(hz, now)
     osc.frequency.exponentialRampToValueAtTime(hz * (Math.random() > 0.5 ? 1.07 : 0.93), now + 0.16)
     gain.gain.setValueAtTime(0.0001, now)
-    gain.gain.linearRampToValueAtTime(0.025 + mapping.drumIntensity * 0.03, now + 0.008)
+    gain.gain.linearRampToValueAtTime(0.012 + mapping.drumIntensity * 0.015, now + 0.008)
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18 + Math.random() * 0.14)
     osc.connect(gain).connect(this.musicGain)
     osc.start(now)
@@ -586,10 +601,6 @@ export class CreatureAudition {
     this.accentTimer = window.setTimeout(() => this.scheduleAccent(), interval * (0.6 + Math.random() * 0.8))
   }
 
-  /**
-   * Mobility clusters: bursts of short microtonal stabs (staccato), a much
-   * more clustered result than the indoor/landscape ambience.
-   */
   private scheduleClusters(): void {
     if (!this.playing || !this.context || !this.musicGain || !this.mapping) return
     const mapping = this.mapping
@@ -614,7 +625,7 @@ export class CreatureAudition {
         osc.type = Math.random() > 0.5 ? 'triangle' : 'square'
         osc.frequency.setValueAtTime(hz, now)
         gain.gain.setValueAtTime(0.0001, now)
-        gain.gain.linearRampToValueAtTime(0.02 + this.mapping.stab * 0.05, now + 0.004)
+        gain.gain.linearRampToValueAtTime(0.012 + this.mapping.stab * 0.03, now + 0.004)
         gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.05 + Math.random() * 0.05)
         osc.connect(filter).connect(gain).connect(this.musicGain)
         osc.start(now)

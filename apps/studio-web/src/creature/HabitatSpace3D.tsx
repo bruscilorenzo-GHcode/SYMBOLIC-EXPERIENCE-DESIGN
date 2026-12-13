@@ -273,12 +273,25 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
               x2={line.x2}
               y2={line.y2}
               stroke={palette.accents[index % palette.accents.length]}
-              strokeWidth="0.35"
-              strokeDasharray="1.2 0.8"
+              strokeWidth="0.55"
+              strokeDasharray="1.4 0.7"
             />
           ))}
+          {lines.map((line, index) => (
+            <text
+              key={`label-${line.id}`}
+              x={(line.x1 + line.x2) / 2}
+              y={(line.y1 + line.y2) / 2}
+              fill={palette.accents[index % palette.accents.length]}
+              fontSize="1.6"
+              textAnchor="middle"
+              style={{ fontFamily: 'IBM Plex Mono, monospace', letterSpacing: '0.2px' }}
+            >
+              SOLO {String(line.id).padStart(2, '0')}
+            </text>
+          ))}
           {drawing ? (
-            <line x1={drawing.x1} y1={drawing.y1} x2={drawing.x2} y2={drawing.y2} stroke={palette.accents[0]} strokeWidth="0.35" />
+            <line x1={drawing.x1} y1={drawing.y1} x2={drawing.x2} y2={drawing.y2} stroke={palette.accents[0]} strokeWidth="0.55" />
           ) : null}
         </svg>
         {patchMode ? (
