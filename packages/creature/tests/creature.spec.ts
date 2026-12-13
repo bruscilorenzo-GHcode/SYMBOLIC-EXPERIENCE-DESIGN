@@ -27,6 +27,7 @@ import {
   edmObjectives,
   evolutionAt,
   evolutionVariation,
+  EVOLUTION_STEP_SECONDS,
   evolvedSoundMapping,
   habitatImpact,
   weakestObjective,
@@ -508,8 +509,8 @@ describe('limitless evolution', () => {
   it('creates different fractal and tuning states at every step', () => {
     const mapping = creatureMapping(base, { functionId: 'social' })
     const a = evolutionVariation(mapping, 0, 7)
-    const b = evolutionVariation(mapping, 2, 7)
-    const c = evolutionVariation(mapping, 4, 7)
+    const b = evolutionVariation(mapping, 120, 7)
+    const c = evolutionVariation(mapping, 240, 7)
     expect([a.fractal.depth, a.fractal.symmetry, a.tuningCents.join()]).not.toEqual([b.fractal.depth, b.fractal.symmetry, b.tuningCents.join()])
     expect(a.tuningCents).not.toEqual(c.tuningCents)
     expect(a.fractal.depth).toBeGreaterThanOrEqual(2)
@@ -524,6 +525,9 @@ describe('limitless evolution', () => {
   it('keeps the same seed deterministic and evolves the sound', () => {
     const mapping = creatureMapping(base)
     expect(evolutionVariation(mapping, 10, 3)).toEqual(evolutionVariation(mapping, 10, 3))
+    const sameStep = evolutionVariation(mapping, 60, 3)
+    expect(sameStep.baseHz).toBe(evolutionVariation(mapping, 10, 3).baseHz)
+    expect(sameStep.tuningCents).toEqual(evolutionVariation(mapping, 10, 3).tuningCents)
     const variation = evolutionVariation(mapping, 10, 3)
     const evolved = evolvedSoundMapping(mapping, variation)
     expect(evolved.tuningCents).toEqual(variation.tuningCents)
@@ -551,12 +555,25 @@ describe('per-creature timbre and pitch worlds', () => {
   it('never settles the register: evolution re-seeds baseHz and harmonics', () => {
     const mapping = creatureMapping(base, { organismId: 'bacterium' })
     const a = evolutionVariation(mapping, 0, 4)
-    const b = evolutionVariation(mapping, 2, 4)
-    const c = evolutionVariation(mapping, 4, 4)
+    const b = evolutionVariation(mapping, 120, 4)
+    const c = evolutionVariation(mapping, 240, 4)
     const hz = new Set([a.baseHz, b.baseHz, c.baseHz])
     expect(hz.size).toBeGreaterThanOrEqual(2)
     expect(a.baseHz).toBeGreaterThanOrEqual(mapping.sound.pitchMinHz)
     expect(a.baseHz).toBeLessThanOrEqual(mapping.sound.pitchMaxHz)
     expect(a.harmonicProfile).not.toEqual(c.harmonicProfile)
+  })
+})
+
+describe('slow evolution (techno-minimal)', () => {
+  it('keeps the pitch world fixed within a step and changes it over minutes', () => {
+    const mapping = creatureMapping(base)
+    const a = evolutionVariation(mapping, 0, 9)
+    const mid = evolutionVariation(mapping, EVOLUTION_STEP_SECONDS / 2, 9)
+    const next = evolutionVariation(mapping, EVOLUTION_STEP_SECONDS, 9)
+    expect(mid.baseHz).toBe(a.baseHz)
+    expect(mid.tuningCents).toEqual(a.tuningCents)
+    expect(next.baseHz).not.toBe(a.baseHz)
+    expect(EVOLUTION_STEP_SECONDS).toBeGreaterThanOrEqual(120)
   })
 })

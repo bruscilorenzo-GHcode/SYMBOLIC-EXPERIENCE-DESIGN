@@ -135,7 +135,8 @@ export function CreatureView() {
   )
   const palette = useMemo(() => creaturePalette(performing, mapping, functionId), [performing, mapping, functionId])
   const complexity = useMemo(() => creatureComplexity(performing, mapping), [performing, mapping])
-  const variation = useMemo(() => evolutionVariation(mapping, evoT, Math.round(complexity * 1000)), [mapping, evoT, complexity])
+  const evolutionSeed = useMemo(() => CREATURE_ORGANISMS.findIndex((item) => item.id === organismId) * 7919, [organismId])
+  const variation = useMemo(() => evolutionVariation(mapping, evoT, evolutionSeed), [mapping, evoT, evolutionSeed])
   const evolved = useMemo(() => evolvedSoundMapping(mapping, variation), [mapping, variation])
   const objectives = useMemo(() => edmObjectives(mapping), [mapping])
   const weakest = weakestObjective(objectives)
@@ -162,7 +163,7 @@ export function CreatureView() {
   // Endless generation: the fractal form and the microtonal spectrum mutate
   // together, so the session never repeats.
   useEffect(() => {
-    const timer = window.setInterval(() => setEvoT((value) => value + 2), 2000)
+    const timer = window.setInterval(() => setEvoT((value) => value + 1), 1000)
     return () => window.clearInterval(timer)
   }, [])
 

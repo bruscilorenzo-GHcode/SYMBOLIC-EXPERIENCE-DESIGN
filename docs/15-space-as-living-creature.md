@@ -130,13 +130,15 @@ attiva; il campo mostra la forma corrente in legenda (`Forma: organismo × funzi
 
 ## Generazione illimitata, frattali e sessioni scaricabili
 
-- **Generazione senza fine**: ogni 2 secondi un nuovo passo evolutivo (`evolutionVariation`)
-  rigenera l'intonazione microtonale, il numero di voci, la deriva e lo spettro; lo stesso seed
-  deforma la creatura in modo **frattale** (profondità 2–7, simmetria 2–9, rugosità, ampiezza).
-  Suono e forma mutano insieme: nulla si ripete esattamente, ma il carattere della creatura resta.
-- **Spettro microtonale più ricco**: banco spettrale di sei parziali con frequenze in cents
-  casuali, sempre fuori dalla griglia dei semitoni, che vagano in continuazione; il campo
-  spettrale (`spectral`) modula guadagni e numero di parziali attivi.
+- **Generazione lenta, techno-minimal**: un nuovo passo evolutivo (`evolutionVariation`) ogni
+  **120 secondi** rigenera intonazione microtonale, numero di voci, spettro e il registro; lo
+  stesso seed deforma la creatura in modo **frattale** (profondità 2–7, simmetria 2–9). Suono e
+  forma mutano insieme, lentamente: il pitch non salta di secondo in secondo. **Solo gli eventi
+  manuali** (click su organi/strada, gesti disruption) possono interrompere bruscamente il flusso.
+- **Spettro minimale in lento movimento**: pochi parziali attivi, guadagni bassi, drift di
+  ±30 cents ogni 20–45 secondi; le voci si muovono di ±5–30 cents ogni 15–35 secondi (salti
+  più ampi solo raramente). Nessun LFO periodico, nessuna zona di frequenza fissata; il
+  materiale resta techno-minimal e microtonale.
 - **Sessione scaricabile**: il pulsante *Registra sessione (audio + video)* cattura lo stream
   audio del motore e il canvas della creatura (`captureStream`). Allo stop scarica
   `creature-audio-*.webm` e `creature-video-*.webm`; stop automatico di sicurezza a 3 minuti.

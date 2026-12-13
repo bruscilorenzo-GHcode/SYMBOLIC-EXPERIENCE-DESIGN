@@ -118,17 +118,21 @@ export class CreatureAudition {
       this.spectralOscs.push(osc)
       this.spectralGains.push(gain)
     }
-    this.spectralTimer = window.setInterval(() => {
-      if (!this.context || this.spectralOscs.length === 0) return
+    // Minimal, slow spectral drift: tiny moves every 20–45 s, never a
+    // periodic LFO and never a fixed frequency zone.
+    const spectralDrift = (): void => {
+      if (!this.playing || !this.context) return
       const now = this.context.currentTime
       this.spectralOscs.forEach((osc) => {
-        const cents = Math.random() * 1200
-        const ratio = 3 + Math.random() * 6
-        const base = this.mapping?.baseHz ?? 55
-        osc.frequency.setTargetAtTime(base * ratio * 2 ** (cents / 1200), now, 0.4)
+        const shift = 2 ** (((Math.random() * 2 - 1) * 30) / 1200)
+        osc.frequency.setTargetAtTime(Math.max(20, Math.min(9000, osc.frequency.value * shift)), now, 2.5 + Math.random() * 3)
       })
-      if (this.noiseFilter) this.noiseFilter.frequency.setTargetAtTime(400 + Math.random() * 5200, now, 0.4)
-    }, 900 + Math.random() * 700)
+      if (this.noiseFilter) {
+        this.noiseFilter.frequency.setTargetAtTime(Math.max(300, Math.min(6000, this.noiseFilter.frequency.value * (0.9 + Math.random() * 0.2))), now, 3)
+      }
+      this.spectralTimer = window.setTimeout(spectralDrift, 20000 + Math.random() * 25000)
+    }
+    spectralDrift()
 
     // continuous noise layer of the creature
     const noiseBuffer = context.createBuffer(1, context.sampleRate * 2, context.sampleRate)
@@ -150,21 +154,20 @@ export class CreatureAudition {
     this.noiseGain = noiseGain
 
     // Never settle a frequency zone: random microtonal jumps, no pattern.
+    // Slow microtonal drift over minutes; only manual disruption is fast.
     const wander = (): void => {
       if (!this.playing || !this.context) return
       const now = this.context.currentTime
       if (this.voices.length > 0) {
         const voice = this.voices[Math.floor(Math.random() * this.voices.length)]!
-        const jump = 2 ** (((Math.random() * 2 - 1) * 700) / 1200)
-        voice.frequency.setTargetAtTime(Math.max(25, Math.min(6000, voice.frequency.value * jump)), now, 0.08 + Math.random() * 0.25)
-        if (Math.random() < 0.2) {
-          this.voices.forEach((other) => {
-            const shift = 2 ** (((Math.random() * 2 - 1) * 500) / 1200)
-            other.frequency.setTargetAtTime(Math.max(25, Math.min(6000, other.frequency.value * shift)), now, 0.2 + Math.random() * 0.4)
-          })
-        }
+        const cents = (Math.random() * 2 - 1) * (Math.random() < 0.1 ? 90 : 22)
+        voice.frequency.setTargetAtTime(
+          Math.max(25, Math.min(6000, voice.frequency.value * 2 ** (cents / 1200))),
+          now,
+          1.4 + Math.random() * 2.2,
+        )
       }
-      this.wanderTimer = window.setTimeout(wander, 500 + Math.random() * 900)
+      this.wanderTimer = window.setTimeout(wander, 15000 + Math.random() * 20000)
     }
     wander()
     this.scheduleGlitch()
@@ -407,15 +410,15 @@ export class CreatureAudition {
     if (this.wave) {
       this.voices.forEach((voice) => voice.setPeriodicWave(this.wave!))
     }
-    this.noiseGain?.gain.setTargetAtTime(0.004 + mapping.noiseMix * 0.05, now, 0.6)
-    const activeSpectral = 2 + Math.round(mapping.spectral * 4)
+    this.noiseGain?.gain.setTargetAtTime(0.002 + mapping.noiseMix * 0.025, now, 0.6)
+    const activeSpectral = 1 + Math.round(mapping.spectral * 3)
     this.spectralOscs.forEach((osc, index) => {
       const active = index < activeSpectral
       const cents = tuning[index % tuning.length] ?? 0
       const ratio = 2 + (index % 5) + (index % 2 === 0 ? 0 : 0.5)
       if (active) osc.frequency.setTargetAtTime(mapping.baseHz * ratio * 2 ** (cents / 1200), now, 0.5)
       const gain = this.spectralGains[index]
-      gain?.gain.setTargetAtTime(active ? 0.006 + mapping.spectral * 0.018 : 0, now, 0.8)
+      gain?.gain.setTargetAtTime(active ? 0.003 + mapping.spectral * 0.012 : 0, now, 0.8)
     })
   }
 

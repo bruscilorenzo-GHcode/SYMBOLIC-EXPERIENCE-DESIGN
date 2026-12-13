@@ -1329,13 +1329,16 @@ export interface EvolutionVariation {
  * every step, tied to the same seed. Nothing ever exactly repeats, but the
  * character of the creature persists.
  */
+/** Pitch, harmonics and register move over minutes, not seconds. */
+export const EVOLUTION_STEP_SECONDS = 120
+
 export function evolutionVariation(
   mapping: CreatureMapping,
   t: number,
   seed = 0,
 ): EvolutionVariation {
-  const step = Math.floor(t / 2)
-  const phase = (t % 2) / 2
+  const step = Math.floor(t / EVOLUTION_STEP_SECONDS)
+  const phase = (t % EVOLUTION_STEP_SECONDS) / EVOLUTION_STEP_SECONDS
   const s = (seed + Math.imul(step, 0x9e3779b1)) >>> 0
   const rng = mulberry32(s)
   const base = mapping.sound
@@ -1357,7 +1360,7 @@ export function evolutionVariation(
     accentBias: round(rng(), 3),
     // The whole register is re-seeded every step: it never settles in one zone.
     baseHz: round(base.pitchMinHz + rng() * (base.pitchMaxHz - base.pitchMinHz), 1),
-    harmonicProfile: base.harmonicProfile.map((value) => round(clamp01(value * (0.35 + rng() * 1.5)), 3)),
+    harmonicProfile: base.harmonicProfile.map((value) => round(clamp01(value * (0.7 + rng() * 0.6)), 3)),
     noiseMix: round(clamp01(base.noiseMix * 0.5 + rng() * 0.5), 3),
   }
 }
