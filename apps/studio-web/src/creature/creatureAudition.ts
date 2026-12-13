@@ -23,6 +23,10 @@ export class CreatureAudition {
   private currentAccentRate = 0
   private currentClusterRate = 0
   private patches = new Map<number, { osc: OscillatorNode; gain: GainNode; timer: number }>()
+  private spectralOscs: OscillatorNode[] = []
+  private spectralGains: GainNode[] = []
+  private spectralTimer: number | null = null
+  private recordDest: MediaStreamAudioDestinationNode | null = null
   private drumTimer: number | null = null
   private drumStep = 0
   private mapping: CreatureSoundMapping | null = null
@@ -31,6 +35,11 @@ export class CreatureAudition {
 
   get isPlaying(): boolean {
     return this.playing
+  }
+
+  /** Audio stream for session recording (post master gain). */
+  getStream(): MediaStream | null {
+    return this.recordDest?.stream ?? null
   }
 
   async start(mapping: CreatureSoundMapping): Promise<void> {
@@ -51,6 +60,9 @@ export class CreatureAudition {
     const musicGain = context.createGain()
     musicGain.gain.value = 1
     filter.connect(musicGain).connect(master)
+    const recordDest = context.createMediaStreamDestination()
+    master.connect(recordDest)
+    this.recordDest = recordDest
 
     for (let index = 0; index < MAX_VOICES; index++) {
       const voice = context.createOscillator()
@@ -81,6 +93,28 @@ export class CreatureAudition {
     this.currentTempo = mapping.tempoBpm
     this.apply(mapping)
     master.gain.linearRampToValueAtTime(0.7, context.currentTime + 1.8)
+    // Spectral bank: extra microtonal partials that colour the field and
+    // wander continuously, so the spectrum never settles.
+    for (let index = 0; index < 6; index++) {
+      const osc = context.createOscillator()
+      osc.type = index % 2 === 0 ? 'sine' : 'triangle'
+      const gain = context.createGain()
+      gain.gain.value = 0
+      osc.connect(gain).connect(filter)
+      osc.start()
+      this.spectralOscs.push(osc)
+      this.spectralGains.push(gain)
+    }
+    this.spectralTimer = window.setInterval(() => {
+      if (!this.context || this.spectralOscs.length === 0) return
+      const now = this.context.currentTime
+      this.spectralOscs.forEach((osc) => {
+        const cents = Math.random() * 1200
+        const ratio = 3 + Math.random() * 6
+        const base = this.mapping?.baseHz ?? 55
+        osc.frequency.setTargetAtTime(base * ratio * 2 ** (cents / 1200), now, 0.4)
+      })
+    }, 900 + Math.random() * 700)
     this.scheduleGlitch()
     this.scheduleAccent()
     this.scheduleClusters()
@@ -229,6 +263,8 @@ export class CreatureAudition {
     if (this.glitchTimer !== null) window.clearTimeout(this.glitchTimer)
     if (this.accentTimer !== null) window.clearTimeout(this.accentTimer)
     if (this.clusterTimer !== null) window.clearTimeout(this.clusterTimer)
+    if (this.spectralTimer !== null) window.clearInterval(this.spectralTimer)
+    this.spectralTimer = null
     this.stopAllPatches()
     if (this.drumTimer !== null) window.clearInterval(this.drumTimer)
     this.glitchTimer = null
@@ -237,9 +273,10 @@ export class CreatureAudition {
     this.drumTimer = null
     this.master?.gain.setTargetAtTime(0, context.currentTime, 0.2)
     const voices = this.voices
+    const spectral = this.spectralOscs
     const lfo = this.breathLfo
     window.setTimeout(() => {
-      for (const voice of voices) {
+      for (const voice of [...voices, ...spectral]) {
         try {
           voice.stop()
         } catch {
@@ -260,6 +297,9 @@ export class CreatureAudition {
     this.drumStep = 0
     this.voices = []
     this.voiceGains = []
+    this.spectralOscs = []
+    this.spectralGains = []
+    this.recordDest = null
     this.breathLfo = null
     this.breathDepth = null
     this.mapping = null
@@ -284,6 +324,15 @@ export class CreatureAudition {
     })
     const filterSmooth = mapping.droneStability > 0.7 ? 2.0 : 0.6
     this.filter.frequency.setTargetAtTime(450 + mapping.drumIntensity * 900 + mapping.voiceCount * 60, now, filterSmooth)
+    const activeSpectral = 2 + Math.round(mapping.spectral * 4)
+    this.spectralOscs.forEach((osc, index) => {
+      const active = index < activeSpectral
+      const cents = tuning[index % tuning.length] ?? 0
+      const ratio = 2 + (index % 5) + (index % 2 === 0 ? 0 : 0.5)
+      if (active) osc.frequency.setTargetAtTime(mapping.baseHz * ratio * 2 ** (cents / 1200), now, 0.5)
+      const gain = this.spectralGains[index]
+      gain?.gain.setTargetAtTime(active ? 0.006 + mapping.spectral * 0.018 : 0, now, 0.8)
+    })
   }
 
   private scheduleGlitch(): void {

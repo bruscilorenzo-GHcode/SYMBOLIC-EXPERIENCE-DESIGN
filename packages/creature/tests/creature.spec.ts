@@ -24,6 +24,8 @@ import {
   creaturePalette,
   edmObjectives,
   evolutionAt,
+  evolutionVariation,
+  evolvedSoundMapping,
   habitatImpact,
   weakestObjective,
   microtonalTuning,
@@ -497,5 +499,34 @@ describe('disruptive acts', () => {
     const half = applyDisruption(base, 0.5)
     expect(half.irritability).toBeGreaterThan(base.irritability)
     expect(half.irritability).toBeLessThan(hit.irritability)
+  })
+})
+
+describe('limitless evolution', () => {
+  it('creates different fractal and tuning states at every step', () => {
+    const mapping = creatureMapping(base, { functionId: 'social' })
+    const a = evolutionVariation(mapping, 0, 7)
+    const b = evolutionVariation(mapping, 2, 7)
+    const c = evolutionVariation(mapping, 4, 7)
+    expect([a.fractal.depth, a.fractal.symmetry, a.tuningCents.join()]).not.toEqual([b.fractal.depth, b.fractal.symmetry, b.tuningCents.join()])
+    expect(a.tuningCents).not.toEqual(c.tuningCents)
+    expect(a.fractal.depth).toBeGreaterThanOrEqual(2)
+    expect(a.fractal.depth).toBeLessThanOrEqual(7)
+    expect(a.fractal.symmetry).toBeGreaterThanOrEqual(2)
+    expect(a.fractal.symmetry).toBeLessThanOrEqual(9)
+    expect(a.spectral).toBeGreaterThanOrEqual(0)
+    expect(a.spectral).toBeLessThanOrEqual(1)
+    for (const cents of a.tuningCents) expect(cents % 100 === 0 && cents !== 0).toBe(false)
+  })
+
+  it('keeps the same seed deterministic and evolves the sound', () => {
+    const mapping = creatureMapping(base)
+    expect(evolutionVariation(mapping, 10, 3)).toEqual(evolutionVariation(mapping, 10, 3))
+    const variation = evolutionVariation(mapping, 10, 3)
+    const evolved = evolvedSoundMapping(mapping, variation)
+    expect(evolved.tuningCents).toEqual(variation.tuningCents)
+    expect(evolved.voiceCount).toEqual(variation.voiceCount)
+    expect(evolved.spectral).toEqual(variation.spectral)
+    expect(mapping.sound.spectral).toBeGreaterThanOrEqual(0)
   })
 })

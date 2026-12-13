@@ -17,6 +17,8 @@ import {
   creatureComplexity,
   creaturePalette,
   evolutionAt,
+  evolutionVariation,
+  evolvedSoundMapping,
   applyLivingFunction,
   cityMobility,
   creatureMapping,
@@ -94,9 +96,13 @@ export function CreatureView() {
   const [segmentSeconds, setSegmentSeconds] = useState(30)
   const [elapsed, setElapsed] = useState(0)
   const [spaceOpen, setSpaceOpen] = useState(false)
+  const [evoT, setEvoT] = useState(0)
+  const [recording, setRecording] = useState(false)
+  const [recordSeconds, setRecordSeconds] = useState(0)
   const [disruptLevel, setDisruptLevel] = useState(0)
   const [lastDisrupt, setLastDisrupt] = useState<{ zone: HumanFunctionZone; id: number } | null>(null)
   const audition = useRef<CreatureAudition | null>(null)
+  const recordRef = useRef<{ audio: MediaRecorder; video: MediaRecorder | null; chunksAudio: Blob[]; chunksVideo: Blob[]; timer: number; stopTimeout: number } | null>(null)
 
   const organism = organismById(organismId)
   const morphed = useMemo(
@@ -129,13 +135,36 @@ export function CreatureView() {
   )
   const palette = useMemo(() => creaturePalette(performing, mapping, functionId), [performing, mapping, functionId])
   const complexity = useMemo(() => creatureComplexity(performing, mapping), [performing, mapping])
+  const variation = useMemo(() => evolutionVariation(mapping, evoT, Math.round(complexity * 1000)), [mapping, evoT, complexity])
+  const evolved = useMemo(() => evolvedSoundMapping(mapping, variation), [mapping, variation])
   const objectives = useMemo(() => edmObjectives(mapping), [mapping])
   const weakest = weakestObjective(objectives)
   const livingFunction = livingFunctionById(functionId)
   const t = (it: string, en: string): string => (lang === 'it' ? it : en)
   const pick = (value: { it: string; en: string }): string => (lang === 'it' ? value.it : value.en)
 
-  useEffect(() => () => audition.current?.stop(), [])
+  useEffect(() => () => {
+    const rec = recordRef.current
+    if (rec) {
+      window.clearInterval(rec.timer)
+      window.clearTimeout(rec.stopTimeout)
+      try {
+        rec.audio.stop()
+        rec.video?.stop()
+      } catch {
+        // already stopped
+      }
+      recordRef.current = null
+    }
+    audition.current?.stop()
+  }, [])
+
+  // Endless generation: the fractal form and the microtonal spectrum mutate
+  // together, so the session never repeats.
+  useEffect(() => {
+    const timer = window.setInterval(() => setEvoT((value) => value + 2), 2000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   // A disruptive gesture decays over ~2 s; repeated clicks layer.
   useEffect(() => {
@@ -144,6 +173,86 @@ export function CreatureView() {
     }, 120)
     return () => window.clearInterval(timer)
   }, [])
+
+  const downloadBlob = (blob: Blob, filename: string): void => {
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = filename
+    anchor.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 3000)
+  }
+
+  const startRecording = async (): Promise<void> => {
+    if (!audition.current || !playing) {
+      try {
+        const engine = audition.current ?? new CreatureAudition()
+        audition.current = engine
+        await engine.start(evolved)
+        setPlaying(true)
+      } catch {
+        return
+      }
+    }
+    const stream = audition.current?.getStream()
+    if (!stream) return
+    const canvas = document.querySelector('.cr-field canvas') as HTMLCanvasElement | null
+    const chunksAudio: Blob[] = []
+    const chunksVideo: Blob[] = []
+    let audio: MediaRecorder
+    try {
+      audio = new MediaRecorder(stream, { mimeType: 'audio/webm' })
+    } catch {
+      audio = new MediaRecorder(stream)
+    }
+    audio.ondataavailable = (event) => {
+      if (event.data.size > 0) chunksAudio.push(event.data)
+    }
+    let video: MediaRecorder | null = null
+    if (canvas) {
+      const canvasStream = canvas.captureStream(30)
+      const combined = new MediaStream([...canvasStream.getVideoTracks(), ...stream.getAudioTracks()])
+      try {
+        video = new MediaRecorder(combined, { mimeType: 'video/webm' })
+      } catch {
+        video = new MediaRecorder(combined)
+      }
+      video.ondataavailable = (event) => {
+        if (event.data.size > 0) chunksVideo.push(event.data)
+      }
+    }
+    audio.start(1000)
+    video?.start(1000)
+    const timer = window.setInterval(() => setRecordSeconds((value) => value + 1), 1000)
+    const stopTimeout = window.setTimeout(() => void stopRecording(), 180000)
+    recordRef.current = { audio, video, chunksAudio, chunksVideo, timer, stopTimeout }
+    setRecordSeconds(0)
+    setRecording(true)
+  }
+
+  const stopRecording = async (): Promise<void> => {
+    const rec = recordRef.current
+    if (!rec) return
+    recordRef.current = null
+    setRecording(false)
+    window.clearInterval(rec.timer)
+    window.clearTimeout(rec.stopTimeout)
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
+    const waitStop = (recorder: MediaRecorder): Promise<void> =>
+      new Promise((resolve) => {
+        recorder.onstop = () => resolve()
+        try {
+          recorder.stop()
+        } catch {
+          resolve()
+        }
+      })
+    const tasks = [waitStop(rec.audio)]
+    if (rec.video) tasks.push(waitStop(rec.video))
+    await Promise.all(tasks)
+    if (rec.chunksAudio.length > 0) downloadBlob(new Blob(rec.chunksAudio, { type: 'audio/webm' }), `creature-audio-${stamp}.webm`)
+    if (rec.chunksVideo.length > 0) downloadBlob(new Blob(rec.chunksVideo, { type: 'video/webm' }), `creature-video-${stamp}.webm`)
+  }
 
   const triggerDisrupt = (zone: HumanFunctionZone): void => {
     const level = 0.6 + Math.random() * 0.4
@@ -164,7 +273,7 @@ export function CreatureView() {
       try {
         const engine = audition.current ?? new CreatureAudition()
         audition.current = engine
-        await engine.start(mapping.sound)
+        await engine.start(evolved)
         setPlaying(true)
       } catch {
         return
@@ -195,8 +304,8 @@ export function CreatureView() {
   }, [])
 
   useEffect(() => {
-    if (playing) audition.current?.update(mapping.sound)
-  }, [mapping, playing])
+    if (playing) audition.current?.update(evolved)
+  }, [evolved, playing])
 
   // Smooth morph whenever the living function changes.
   useEffect(() => {
@@ -261,7 +370,7 @@ export function CreatureView() {
     try {
       const engine = audition.current ?? new CreatureAudition()
       audition.current = engine
-      await engine.start(mapping.sound)
+      await engine.start(evolved)
       setPlaying(true)
     } catch {
       setPlaying(false)
@@ -392,6 +501,15 @@ export function CreatureView() {
               <span aria-hidden="true">{playing ? 'Ⅱ' : '▶'}</span>
               {playing ? t('Silenzia', 'Silence') : t('Ascolta', 'Listen')}
             </button>
+            <button
+              type="button"
+              className={`cr-record${recording ? ' is-recording' : ''}`}
+              onClick={() => (recording ? void stopRecording() : void startRecording())}
+            >
+              {recording
+                ? t(`■ Ferma e scarica · ${recordSeconds}s`, `■ Stop and download · ${recordSeconds}s`)
+                : t('● Registra sessione (audio + video)', '● Record session (audio + video)')}
+            </button>
             <button type="button" className="cr-reset" onClick={reset}>
               {t('Ripristina l’organismo', 'Reset the organism')}
             </button>
@@ -416,6 +534,7 @@ export function CreatureView() {
             conditionId={evolving ? evolution.condition : null}
             impact={impact}
             parameters={performing}
+            fractal={variation.fractal}
             label={t('Campo dell’organismo', 'Organism field')}
           />
           <p className="cr-form">
@@ -485,9 +604,13 @@ export function CreatureView() {
             <div><dt>{pick(SOUND_LABELS.breath!)}</dt><dd>{mapping.sound.breathSeconds.toFixed(1)} s</dd></div>
           </dl>
 
+          <p className="cr-eyebrow">{t('Generazione ∞', 'Endless generation')}</p>
+          <p className="cr-function-now">
+            {t('spettro', 'spectrum')} {pct(evolved.spectral)} · {t('frattale', 'fractal')} ×{variation.fractal.depth} · {t('simmetria', 'symmetry')} {variation.fractal.symmetry}
+          </p>
           <p className="cr-eyebrow">{pick(SOUND_LABELS.tuning!)} ({t('cents', 'cents')})</p>
           <ul className="cr-tuning">
-            {mapping.sound.tuningCents.map((cents) => (
+            {evolved.tuningCents.map((cents) => (
               <li key={cents}>{cents.toFixed(1)}¢</li>
             ))}
           </ul>

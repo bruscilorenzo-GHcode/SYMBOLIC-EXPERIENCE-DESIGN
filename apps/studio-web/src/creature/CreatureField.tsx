@@ -3,6 +3,7 @@ import type {
   ConditionId,
   CreatureMapping,
   CreatureParameters,
+  FractalDescriptor,
   HabitatImpact,
   LivingFunctionId,
   OrganismId,
@@ -17,6 +18,7 @@ interface CreatureFieldProps {
   conditionId: ConditionId | null
   impact: HabitatImpact
   parameters: CreatureParameters
+  fractal?: FractalDescriptor
 }
 
 const FN_HUE: Record<LivingFunctionId, number> = {
@@ -54,10 +56,10 @@ const FUNCTION_ZONE: Record<LivingFunctionId, string> = {
   social: 'social',
 }
 
-export function CreatureField({ mapping, playing, label, functionId, organismId, conditionId, impact, parameters }: CreatureFieldProps) {
+export function CreatureField({ mapping, playing, label, functionId, organismId, conditionId, impact, parameters, fractal }: CreatureFieldProps) {
   const canvas = useRef<HTMLCanvasElement | null>(null)
-  const refs = useRef({ mapping, playing, functionId, organismId, conditionId, impact, parameters })
-  refs.current = { mapping, playing, functionId, organismId, conditionId, impact, parameters }
+  const refs = useRef({ mapping, playing, functionId, organismId, conditionId, impact, parameters, fractal })
+  refs.current = { mapping, playing, functionId, organismId, conditionId, impact, parameters, fractal }
 
   useEffect(() => {
     const element = canvas.current
@@ -218,7 +220,7 @@ export function CreatureField({ mapping, playing, label, functionId, organismId,
       const rect = element.getBoundingClientRect()
       const W = rect.width
       const H = rect.height
-      const { mapping: m, functionId: fn, organismId: org, conditionId: cond, impact: hp, playing: live, parameters: p } = refs.current
+      const { mapping: m, functionId: fn, organismId: org, conditionId: cond, impact: hp, playing: live, parameters: p, fractal: fr } = refs.current
       const fnId = fn ?? 'social'
       const hue = (FN_HUE[fnId] + m.sound.baseHz) % 360
       const dark = fn === 'sleeping'
@@ -242,7 +244,8 @@ export function CreatureField({ mapping, playing, label, functionId, organismId,
       ctx.save()
       ctx.globalAlpha = dark ? 0.75 : 1
 
-      const common = { cx, cy, R, t, hue, fn: fnId, cond, m, hp, breath, jag }
+      const fractal = fr ?? { depth: 3, amplitude: 0.06, symmetry: 5, roughness: 0.4, phase: 0 }
+      const common = { cx, cy, R, t, hue, fn: fnId, cond, m, hp, breath, jag: Math.min(0.25, jag + fractal.amplitude * 0.35) }
 
       // empathic heartbeat glow around the body
       const heart = ctx.createRadialGradient(cx, cy, R * 0.85, cx, cy, R * (1.12 + breath * 0.06))
@@ -253,6 +256,30 @@ export function CreatureField({ mapping, playing, label, functionId, organismId,
       ctx.beginPath()
       ctx.arc(cx, cy, R * (1.2 + breath * 0.06), 0, Math.PI * 2)
       ctx.fill()
+
+      // fractal halo: self-similar branches deforming with the evolution
+      ctx.save()
+      ctx.globalCompositeOperation = 'lighter'
+      const branch = (bx: number, by: number, angle: number, len: number, depth: number, seed: number): void => {
+        if (depth <= 0 || len < 2) return
+        const ex = bx + Math.cos(angle) * len
+        const ey = by + Math.sin(angle) * len
+        ctx.strokeStyle = `hsla(${hue + depth * 14}, 80%, 68%, ${0.05 + fractal.roughness * 0.12})`
+        ctx.lineWidth = 0.6
+        ctx.beginPath()
+        ctx.moveTo(bx, by)
+        ctx.lineTo(ex, ey)
+        ctx.stroke()
+        const spread = 0.32 + fractal.roughness * 0.5
+        const wobble = Math.sin(t * 0.6 + seed * 0.7) * fractal.roughness * 0.25
+        branch(ex, ey, angle + spread + wobble, len * (0.56 + fractal.roughness * 0.08), depth - 1, seed + 1)
+        branch(ex, ey, angle - spread + wobble, len * 0.54, depth - 1, seed + 2)
+      }
+      for (let i = 0; i < fractal.symmetry; i++) {
+        const angle = (i / fractal.symmetry) * Math.PI * 2 + fractal.phase * 2 + Math.sin(t * 0.25 + i) * 0.25
+        branch(cx, cy, angle, R * (1.0 + fractal.amplitude), fractal.depth, i * 11)
+      }
+      ctx.restore()
 
       drawFilaments(common, p)
 

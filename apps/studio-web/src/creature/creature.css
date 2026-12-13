@@ -1116,3 +1116,25 @@ body.cr-space-open {
     stroke-dashoffset: -8;
   }
 }
+
+.cr-record {
+  border: 1px solid #ff2d95;
+  background: transparent;
+  color: #ff2d95;
+  padding: 9px;
+  font: 500 8px/1 'IBM Plex Mono', ui-monospace, monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.cr-record.is-recording {
+  background: #ff2d95;
+  color: #120a2a;
+  animation: cr-rec 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes cr-rec {
+  from { opacity: 0.7; }
+  to { opacity: 1; }
+}

@@ -116,6 +116,8 @@ export interface CreatureSoundMapping {
   clusterSize: number
   /** Staccato/stabbing character, 0..1. */
   stab: number
+  /** Spectral richness of the microtonal field, 0..1. */
+  spectral: number
 }
 
 export interface CreatureMapping {
@@ -418,6 +420,7 @@ export function creatureMapping(
       clusterRate,
       clusterSize,
       stab,
+      spectral: round(clamp01(0.2 + parameters.metabolism * 0.3 + parameters.irritability * 0.3 + edm * 0.2)),
     },
   }
 }
@@ -1241,5 +1244,82 @@ export function applyDisruption(parameters: CreatureParameters, intensity: numbe
     membrane: clamp01(parameters.membrane + k * 0.3),
     growth: clamp01(parameters.growth + k * 0.2),
     regeneration: clamp01(parameters.regeneration - k * 0.15),
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Limitless evolution: fractal form and evolving microtonal spectrum  */
+/* ------------------------------------------------------------------ */
+
+export interface FractalDescriptor {
+  /** Recursion depth, 2..7. */
+  depth: number
+  /** Deformation amplitude, 0..0.25. */
+  amplitude: number
+  /** Rotational symmetry of the fractal, 2..9. */
+  symmetry: number
+  /** Roughness of the self-similar modulation, 0..1. */
+  roughness: number
+  /** Phase inside the current evolution step, 0..1. */
+  phase: number
+}
+
+export interface EvolutionVariation {
+  t: number
+  seed: number
+  fractal: FractalDescriptor
+  tuningCents: number[]
+  voiceCount: number
+  driftCentsPerSecond: number
+  spectral: number
+  accentBias: number
+}
+
+/**
+ * Endless generation: a new microtonal tuning and a new fractal deformation at
+ * every step, tied to the same seed. Nothing ever exactly repeats, but the
+ * character of the creature persists.
+ */
+export function evolutionVariation(
+  mapping: CreatureMapping,
+  t: number,
+  seed = 0,
+): EvolutionVariation {
+  const step = Math.floor(t / 2)
+  const phase = (t % 2) / 2
+  const s = (seed + Math.imul(step, 0x9e3779b1)) >>> 0
+  const rng = mulberry32(s)
+  const base = mapping.sound
+  const voiceCount = Math.max(3, Math.min(8, base.voiceCount + Math.round(rng() * 2 - 1)))
+  return {
+    t,
+    seed: s,
+    fractal: {
+      depth: 2 + Math.round(rng() * 5),
+      amplitude: round(0.03 + rng() * 0.2, 3),
+      symmetry: 2 + Math.round(rng() * 7),
+      roughness: round(0.15 + rng() * 0.85, 3),
+      phase: round(phase, 3),
+    },
+    tuningCents: microtonalTuning(s ^ 0x85ebca6b, voiceCount),
+    voiceCount,
+    driftCentsPerSecond: round(clamp01(0.4 + rng() * 3.6), 2),
+    spectral: round(clamp01(base.spectral * 0.55 + rng() * 0.45), 3),
+    accentBias: round(rng(), 3),
+  }
+}
+
+/** Applies an evolution step to the sound mapping, leaving form/space intact. */
+export function evolvedSoundMapping(
+  mapping: CreatureMapping,
+  variation: EvolutionVariation,
+): CreatureSoundMapping {
+  return {
+    ...mapping.sound,
+    tuningCents: variation.tuningCents,
+    voiceCount: variation.voiceCount,
+    driftCentsPerSecond: variation.driftCentsPerSecond,
+    spectral: variation.spectral,
+    accentRate: round(clamp01(mapping.sound.accentRate * 0.6 + variation.accentBias * 0.4), 3),
   }
 }

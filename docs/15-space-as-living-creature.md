@@ -127,3 +127,16 @@ alleanze sociali distribuiscono compagni legati. Le condizioni metaforiche aggiu
 jaggedness (crisi), espansione (storico travolgente), shard (disruzione), calma (equilibrio).
 Il comfort dell'habitat scala il corpo e un braccio si tende verso la stanza della funzione
 attiva; il campo mostra la forma corrente in legenda (`Forma: organismo × funzione × condizione`).
+
+## Generazione illimitata, frattali e sessioni scaricabili
+
+- **Generazione senza fine**: ogni 2 secondi un nuovo passo evolutivo (`evolutionVariation`)
+  rigenera l'intonazione microtonale, il numero di voci, la deriva e lo spettro; lo stesso seed
+  deforma la creatura in modo **frattale** (profondità 2–7, simmetria 2–9, rugosità, ampiezza).
+  Suono e forma mutano insieme: nulla si ripete esattamente, ma il carattere della creatura resta.
+- **Spettro microtonale più ricco**: banco spettrale di sei parziali con frequenze in cents
+  casuali, sempre fuori dalla griglia dei semitoni, che vagano in continuazione; il campo
+  spettrale (`spectral`) modula guadagni e numero di parziali attivi.
+- **Sessione scaricabile**: il pulsante *Registra sessione (audio + video)* cattura lo stream
+  audio del motore e il canvas della creatura (`captureStream`). Allo stop scarica
+  `creature-audio-*.webm` e `creature-video-*.webm`; stop automatico di sicurezza a 3 minuti.
