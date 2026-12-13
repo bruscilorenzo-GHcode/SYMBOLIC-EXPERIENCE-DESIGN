@@ -373,6 +373,89 @@ function stimulationProxy(irritability: number, metabolism: number): number {
 
 export type SoundScenario = 'habitat' | 'mobility'
 
+/**
+ * Microtonal tuning derived from the creature parameters: growth widens the
+ * intervals, irritability makes them odd and close, symbiosis adds wider
+ * shared intervals, tissue tightens them. Never on the semitone grid.
+ */
+export function parameterTuning(
+  parameters: CreatureParameters,
+  count: number,
+  seed = 0,
+): number[] {
+  const rng = mulberry32((seed ^ 0x27d4eb2f) >>> 0)
+  const total = Math.max(2, Math.min(12, Math.round(count)))
+  const growth = clamp01(parameters.growth)
+  const tissue = clamp01(parameters.tissue)
+  const irritability = clamp01(parameters.irritability)
+  const symbiosis = clamp01(parameters.symbiosis)
+  const membrane = clamp01(parameters.membrane)
+  const pools: Array<{ step: number; weight: number }> = [
+    { step: 43, weight: 0.6 + membrane * 0.6 },
+    { step: 57, weight: 0.4 + tissue * 0.8 },
+    { step: 71, weight: 0.4 + growth * 1.2 },
+    { step: 83, weight: 0.5 + tissue * 0.9 },
+    { step: 97, weight: 0.4 + growth * 1.4 },
+    { step: 37, weight: 0.3 + irritability * 1.6 },
+    { step: 53, weight: 0.3 + irritability * 1.4 },
+    { step: 113, weight: 0.2 + symbiosis * 1.2 },
+    { step: 149, weight: 0.2 + symbiosis * 1.0 },
+  ]
+  const totalWeight = pools.reduce((sum, item) => sum + item.weight, 0)
+  let cents = 0
+  const values: number[] = [0]
+  for (let index = 1; index < total; index++) {
+    let pick = rng() * totalWeight
+    let step = 71
+    for (const pool of pools) {
+      pick -= pool.weight
+      if (pick <= 0) {
+        step = pool.step
+        break
+      }
+    }
+    cents += step
+    let value = cents % 1200
+    if (value !== 0 && value % 100 === 0) value += 7
+    values.push(Number((value % 1200).toFixed(1)))
+  }
+  return [...new Set(values)].sort((a, b) => a - b)
+}
+
+export interface PercussionStyle {
+  growth: number
+  tissue: number
+  irritability: number
+  pulse: number
+  metabolism: number
+  symbiosis: number
+}
+
+export interface PercussivePattern {
+  /** 1 kick, 2 hat, 3 snare, 4 tom, 0 rest. */
+  instruments: Uint8Array
+  notes: Float32Array
+  offset: number
+}
+
+/** A percussive 16-step loop whose density and instruments follow the creature. */
+export function generatePercussivePattern(style: PercussionStyle, seed: number): PercussivePattern {
+  const rng = mulberry32(seed >>> 0)
+  const density = clamp01(0.22 + style.growth * 0.34 + style.tissue * 0.18 + style.metabolism * 0.14)
+  const instruments = new Uint8Array(16)
+  const notes = new Float32Array(16)
+  for (let step = 0; step < 16; step++) {
+    if (rng() > density) continue
+    const roll = rng()
+    if (roll < 0.34 + style.pulse * 0.28) instruments[step] = 1
+    else if (roll < 0.7 + style.symbiosis * 0.15) instruments[step] = 2
+    else if (roll < 0.86 + style.irritability * 0.1) instruments[step] = 3
+    else instruments[step] = 4
+    notes[step] = rng()
+  }
+  return { instruments, notes, offset: Math.floor(rng() * 16) }
+}
+
 export function creatureMapping(
   parameters: CreatureParameters,
   options: { edmTendency?: number; functionId?: LivingFunctionId | null; scenario?: SoundScenario; organismId?: OrganismId } = {},
@@ -446,7 +529,7 @@ export function creatureMapping(
         profile.pitchRange[0] + (profile.pitchRange[1] - profile.pitchRange[0]) * clamp01(0.3 + pulse * 0.4 + metabolism * 0.2),
         1,
       ),
-      tuningCents: microtonalTuning(seed, voiceCount),
+      tuningCents: parameterTuning(parameters, voiceCount, seed),
       driftCentsPerSecond: round(0.6 + irritability * 3.9, 2),
       voiceCount,
       glitchRate: round(0.4 + glitch * 7, 2),
@@ -1359,13 +1442,25 @@ export function evolutionVariation(
       roughness: round(0.15 + rng() * 0.85, 3),
       phase: round(phase, 3),
     },
-    tuningCents: microtonalTuning(s ^ 0x85ebca6b, voiceCount),
+    tuningCents: base.tuningCents
+      .map((cents) => {
+        let value = (cents + (rng() * 2 - 1) * 60 + 1200) % 1200
+        if (value !== 0 && value % 100 === 0) value += 7
+        return round(value % 1200, 1)
+      })
+      .sort((a, b) => a - b),
     voiceCount,
     driftCentsPerSecond: round(clamp01(0.4 + rng() * 3.6), 2),
     spectral: round(clamp01(base.spectral * 0.55 + rng() * 0.45), 3),
     accentBias: round(rng(), 3),
-    // The whole register is re-seeded every step: it never settles in one zone.
-    baseHz: round(base.pitchMinHz + rng() * (base.pitchMaxHz - base.pitchMinHz), 1),
+    // The register is re-seeded but biased by the creature's growth; tuning
+    // keeps the parameter-derived intervals with a step-level micro offset.
+    baseHz: round(
+      base.pitchMinHz +
+        (base.pitchMaxHz - base.pitchMinHz) *
+          clamp01(mapping.space.growthRate * 0.45 + rng() * 0.55),
+      1,
+    ),
     harmonicProfile: base.harmonicProfile.map((value) => round(clamp01(value * (0.7 + rng() * 0.6)), 3)),
     noiseMix: round(clamp01(base.noiseMix * 0.5 + rng() * 0.5), 3),
   }

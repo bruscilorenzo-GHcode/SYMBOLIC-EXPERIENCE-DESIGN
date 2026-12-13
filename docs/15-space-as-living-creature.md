@@ -203,3 +203,15 @@ rapidi e luminosi restano appannaggio dell'utente, come nella versione precedent
 - **Linee disegnate = solista**: il bus delle linee è a **+3 dB** rispetto al resto del brano
   (`PATCH_SOLO_GAIN`), con tratto più spesso e glow; ogni linea porta l’etichetta `SOLO nn`.
   Restano attive finché non premi Pulisci; Loop le riattiva con nuova altezza.
+
+## Intervalli e percussioni guidati dai parametri
+
+- **Intonazione microtonale parametrica** (`parameterTuning`): la crescita allarga gli
+  intervalli, l’irritabilità li rende stretti e irregolari, la simbiosi aggiunge intervalli
+  condivisi, il tessuto li infittisce, la membrana li apre. Cambiando i parametri cambia
+  subito il set di cents; l’evoluzione lenta aggiunge solo micro-offset, restando fuori dalla
+  griglia dei semitoni.
+- **Pattern percussivi parametrici** (`generatePercussivePattern`): densità da crescita/tessuto/
+  metabolismo, kick dal polso, hat da simbiosi, snare/tom dall’irritabilità. La riproduzione
+  scala gli accenti con la crescita live e aggiunge ghost hit in base al glitch. Verificato:
+  crescita 0→1 porta densità 9→10 e tuning diverso.

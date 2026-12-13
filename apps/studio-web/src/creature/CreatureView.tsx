@@ -192,6 +192,15 @@ export function CreatureView() {
     return () => window.clearInterval(timer)
   }, [])
 
+  const patternStyle = {
+    growth: performing.growth,
+    tissue: performing.tissue,
+    irritability: performing.irritability,
+    pulse: performing.pulse,
+    metabolism: performing.metabolism,
+    symbiosis: performing.symbiosis,
+  }
+
   const downloadBlob = (blob: Blob, filename: string): void => {
     const url = URL.createObjectURL(blob)
     const anchor = document.createElement('a')
@@ -301,7 +310,7 @@ export function CreatureView() {
         return
       }
     }
-    if (closed) audition.current?.startPattern(seed, seed)
+    if (closed) audition.current?.startPattern(seed, seed, patternStyle)
     else audition.current?.startPatch(seed)
   }
 
@@ -311,7 +320,7 @@ export function CreatureView() {
 
   const loopPatch = (seed: number, closed = false): void => {
     if (closed) {
-      audition.current?.restartPattern(seed)
+      audition.current?.restartPattern(seed, patternStyle)
       return
     }
     audition.current?.stopPatch(seed)

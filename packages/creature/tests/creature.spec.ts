@@ -22,6 +22,8 @@ import {
   creatureComplexity,
   ORGANISM_SYNTH,
   organismSynth,
+  parameterTuning,
+  generatePercussivePattern,
   creatureMapping,
   creaturePalette,
   edmObjectives,
@@ -594,5 +596,24 @@ describe('drumming follows the EDM fader', () => {
     expect(high.sound.drumRegularity).toBeGreaterThan(0.8)
     expect(low.sound.drumBreak).toBe(0)
     expect(high.sound.drumBreak).toBeGreaterThan(0.2)
+  })
+})
+
+describe('parameters drive intervals and percussion', () => {
+  it('tuning grows with the creature and stays microtonal', () => {
+    const calm = parameterTuning({ ...base, growth: 0.1, tissue: 0.2, irritability: 0.1, symbiosis: 0.2, membrane: 0.2 }, 6, 5)
+    const grown = parameterTuning({ ...base, growth: 0.9, tissue: 0.8, irritability: 0.1, symbiosis: 0.8, membrane: 0.6 }, 6, 5)
+    expect(calm).not.toEqual(grown)
+    for (const cents of [...calm, ...grown]) {
+      expect(cents === 0 || cents % 100 !== 0).toBe(true)
+    }
+  })
+
+  it('percussive patterns become denser with growth', () => {
+    const sparse = generatePercussivePattern({ growth: 0.1, tissue: 0.1, irritability: 0.1, pulse: 0.1, metabolism: 0.1, symbiosis: 0.1 }, 3)
+    const dense = generatePercussivePattern({ growth: 0.9, tissue: 0.9, irritability: 0.8, pulse: 0.9, metabolism: 0.9, symbiosis: 0.9 }, 3)
+    const count = (pattern: typeof sparse): number => pattern.instruments.filter((value) => value > 0).length
+    expect(count(dense)).toBeGreaterThan(count(sparse))
+    expect(dense.instruments.some((value) => value === 1)).toBe(true)
   })
 })
