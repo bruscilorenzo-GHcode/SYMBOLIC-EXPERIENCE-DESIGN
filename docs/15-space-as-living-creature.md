@@ -140,3 +140,29 @@ attiva; il campo mostra la forma corrente in legenda (`Forma: organismo × funzi
 - **Sessione scaricabile**: il pulsante *Registra sessione (audio + video)* cattura lo stream
   audio del motore e il canvas della creatura (`captureStream`). Allo stop scarica
   `creature-audio-*.webm` e `creature-video-*.webm`; stop automatico di sicurezza a 3 minuti.
+
+## Mondo timbrico e di altezza per creatura
+
+Ogni creatura vive in un **mondo spettrale e di altezza proprio** (`ORGANISM_SYNTH`), sempre
+dentro il vocabolario dei synth modulari:
+
+| Creatura | Timbre | Intervallo | Rumore |
+|---|---|---|---|
+| Embrione | additive | 160–620 Hz | basso |
+| Micelio | wavetable | 55–240 Hz | medio |
+| Corallo | subtractive | 40–150 Hz | basso |
+| Medusa | granular | 90–430 Hz | alto |
+| Physarum | wavetable | 65–310 Hz | medio |
+| Stormo | noise | 280–1400 Hz | alto |
+| Fiume | granular | 70–520 Hz | alto |
+| Lichene | folded | 45–190 Hz | basso |
+| Batterio | ring | 210–1100 Hz | basso |
+
+- **Spettro per creatura**: forma d'onda periodica costruita dal profilo armonico, rigenerata a
+  ogni passo evolutivo; banco di parziali microtonali in wander continuo; rumore band-pass con
+  centro mobile.
+- **Altezza**: l'intero registro viene **ri-seminato** a ogni passo entro l'intervallo della
+  creatura; un wander casuale (salti microtonali di ±700 cents, intervalli irregolari) sposta
+  continuamente voci e parziali. **Nessuna zona di frequenza viene stabilizzata**: niente LFO
+  periodici, niente centro fisso.
+- Il compressore protegge il master; la registrazione resta disponibile (audio + video).

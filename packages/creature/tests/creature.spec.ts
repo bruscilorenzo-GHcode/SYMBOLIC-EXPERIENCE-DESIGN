@@ -20,6 +20,8 @@ import {
   conditionEdm,
   conditionEnvelope,
   creatureComplexity,
+  ORGANISM_SYNTH,
+  organismSynth,
   creatureMapping,
   creaturePalette,
   edmObjectives,
@@ -51,8 +53,8 @@ describe('creature cross-ontology', () => {
           expect(value).toBeLessThanOrEqual(12)
         }
       }
-      expect(mapping.sound.baseHz).toBeGreaterThanOrEqual(26)
-      expect(mapping.sound.baseHz).toBeLessThanOrEqual(80)
+      expect(mapping.sound.baseHz).toBeGreaterThanOrEqual(mapping.sound.pitchMinHz)
+      expect(mapping.sound.baseHz).toBeLessThanOrEqual(mapping.sound.pitchMaxHz)
       expect(mapping.sound.voiceCount).toBeGreaterThanOrEqual(3)
       expect(mapping.sound.voiceCount).toBeLessThanOrEqual(8)
       expect(mapping.sound.tempoBpm).toBeGreaterThanOrEqual(118)
@@ -528,5 +530,33 @@ describe('limitless evolution', () => {
     expect(evolved.voiceCount).toEqual(variation.voiceCount)
     expect(evolved.spectral).toEqual(variation.spectral)
     expect(mapping.sound.spectral).toBeGreaterThanOrEqual(0)
+  })
+})
+
+describe('per-creature timbre and pitch worlds', () => {
+  it('gives every creature a distinct timbre and pitch range', () => {
+    const timbres = new Set(Object.values(ORGANISM_SYNTH).map((p) => p.timbre))
+    expect(timbres.size).toBeGreaterThanOrEqual(6)
+    for (const [id, profile] of Object.entries(ORGANISM_SYNTH)) {
+      expect(profile.pitchRange[0]).toBeLessThan(profile.pitchRange[1])
+      expect(profile.harmonics.length).toBeGreaterThanOrEqual(6)
+      expect(organismSynth(id as keyof typeof ORGANISM_SYNTH)).toBe(profile)
+    }
+    const embryo = creatureMapping(base, { organismId: 'embryo' })
+    const coral = creatureMapping(base, { organismId: 'coral' })
+    expect(embryo.sound.timbre).not.toBe(coral.sound.timbre)
+    expect(embryo.sound.pitchMaxHz).toBeGreaterThan(coral.sound.pitchMaxHz)
+  })
+
+  it('never settles the register: evolution re-seeds baseHz and harmonics', () => {
+    const mapping = creatureMapping(base, { organismId: 'bacterium' })
+    const a = evolutionVariation(mapping, 0, 4)
+    const b = evolutionVariation(mapping, 2, 4)
+    const c = evolutionVariation(mapping, 4, 4)
+    const hz = new Set([a.baseHz, b.baseHz, c.baseHz])
+    expect(hz.size).toBeGreaterThanOrEqual(2)
+    expect(a.baseHz).toBeGreaterThanOrEqual(mapping.sound.pitchMinHz)
+    expect(a.baseHz).toBeLessThanOrEqual(mapping.sound.pitchMaxHz)
+    expect(a.harmonicProfile).not.toEqual(c.harmonicProfile)
   })
 })

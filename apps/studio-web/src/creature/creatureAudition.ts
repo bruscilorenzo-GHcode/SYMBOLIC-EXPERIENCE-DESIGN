@@ -26,6 +26,12 @@ export class CreatureAudition {
   private spectralOscs: OscillatorNode[] = []
   private spectralGains: GainNode[] = []
   private spectralTimer: number | null = null
+  private wanderTimer: number | null = null
+  private noiseSource: AudioBufferSourceNode | null = null
+  private noiseGain: GainNode | null = null
+  private noiseFilter: BiquadFilterNode | null = null
+  private wave: PeriodicWave | null = null
+  private waveKey = ''
   private recordDest: MediaStreamAudioDestinationNode | null = null
   private drumTimer: number | null = null
   private drumStep = 0
@@ -51,7 +57,14 @@ export class CreatureAudition {
     await context.resume()
     const master = context.createGain()
     master.gain.value = 0
-    master.connect(context.destination)
+    const compressor = context.createDynamicsCompressor()
+    compressor.threshold.value = -12
+    compressor.knee.value = 10
+    compressor.ratio.value = 4
+    compressor.attack.value = 0.005
+    compressor.release.value = 0.2
+    master.connect(compressor)
+    compressor.connect(context.destination)
 
     const filter = context.createBiquadFilter()
     filter.type = 'lowpass'
@@ -61,7 +74,7 @@ export class CreatureAudition {
     musicGain.gain.value = 1
     filter.connect(musicGain).connect(master)
     const recordDest = context.createMediaStreamDestination()
-    master.connect(recordDest)
+    compressor.connect(recordDest)
     this.recordDest = recordDest
 
     for (let index = 0; index < MAX_VOICES; index++) {
@@ -114,7 +127,46 @@ export class CreatureAudition {
         const base = this.mapping?.baseHz ?? 55
         osc.frequency.setTargetAtTime(base * ratio * 2 ** (cents / 1200), now, 0.4)
       })
+      if (this.noiseFilter) this.noiseFilter.frequency.setTargetAtTime(400 + Math.random() * 5200, now, 0.4)
     }, 900 + Math.random() * 700)
+
+    // continuous noise layer of the creature
+    const noiseBuffer = context.createBuffer(1, context.sampleRate * 2, context.sampleRate)
+    const noiseData = noiseBuffer.getChannelData(0)
+    for (let i = 0; i < noiseData.length; i++) noiseData[i] = Math.random() * 2 - 1
+    const noise = context.createBufferSource()
+    noise.buffer = noiseBuffer
+    noise.loop = true
+    const noiseFilter = context.createBiquadFilter()
+    noiseFilter.type = 'bandpass'
+    noiseFilter.frequency.value = 1200
+    noiseFilter.Q.value = 1.2
+    const noiseGain = context.createGain()
+    noiseGain.gain.value = 0
+    noise.connect(noiseFilter).connect(noiseGain).connect(filter)
+    noise.start()
+    this.noiseSource = noise
+    this.noiseFilter = noiseFilter
+    this.noiseGain = noiseGain
+
+    // Never settle a frequency zone: random microtonal jumps, no pattern.
+    const wander = (): void => {
+      if (!this.playing || !this.context) return
+      const now = this.context.currentTime
+      if (this.voices.length > 0) {
+        const voice = this.voices[Math.floor(Math.random() * this.voices.length)]!
+        const jump = 2 ** (((Math.random() * 2 - 1) * 700) / 1200)
+        voice.frequency.setTargetAtTime(Math.max(25, Math.min(6000, voice.frequency.value * jump)), now, 0.08 + Math.random() * 0.25)
+        if (Math.random() < 0.2) {
+          this.voices.forEach((other) => {
+            const shift = 2 ** (((Math.random() * 2 - 1) * 500) / 1200)
+            other.frequency.setTargetAtTime(Math.max(25, Math.min(6000, other.frequency.value * shift)), now, 0.2 + Math.random() * 0.4)
+          })
+        }
+      }
+      this.wanderTimer = window.setTimeout(wander, 500 + Math.random() * 900)
+    }
+    wander()
     this.scheduleGlitch()
     this.scheduleAccent()
     this.scheduleClusters()
@@ -264,7 +316,9 @@ export class CreatureAudition {
     if (this.accentTimer !== null) window.clearTimeout(this.accentTimer)
     if (this.clusterTimer !== null) window.clearTimeout(this.clusterTimer)
     if (this.spectralTimer !== null) window.clearInterval(this.spectralTimer)
+    if (this.wanderTimer !== null) window.clearTimeout(this.wanderTimer)
     this.spectralTimer = null
+    this.wanderTimer = null
     this.stopAllPatches()
     if (this.drumTimer !== null) window.clearInterval(this.drumTimer)
     this.glitchTimer = null
@@ -274,6 +328,7 @@ export class CreatureAudition {
     this.master?.gain.setTargetAtTime(0, context.currentTime, 0.2)
     const voices = this.voices
     const spectral = this.spectralOscs
+    const noise = this.noiseSource
     const lfo = this.breathLfo
     window.setTimeout(() => {
       for (const voice of [...voices, ...spectral]) {
@@ -282,6 +337,11 @@ export class CreatureAudition {
         } catch {
           // already stopped
         }
+      }
+      try {
+        noise?.stop()
+      } catch {
+        // already stopped
       }
       try {
         lfo?.stop()
@@ -299,6 +359,11 @@ export class CreatureAudition {
     this.voiceGains = []
     this.spectralOscs = []
     this.spectralGains = []
+    this.noiseSource = null
+    this.noiseGain = null
+    this.noiseFilter = null
+    this.wave = null
+    this.waveKey = ''
     this.recordDest = null
     this.breathLfo = null
     this.breathDepth = null
@@ -324,6 +389,25 @@ export class CreatureAudition {
     })
     const filterSmooth = mapping.droneStability > 0.7 ? 2.0 : 0.6
     this.filter.frequency.setTargetAtTime(450 + mapping.drumIntensity * 900 + mapping.voiceCount * 60, now, filterSmooth)
+    const waveKey = `${mapping.timbre}:${mapping.harmonicProfile.map((value) => value.toFixed(2)).join(',')}`
+    if (waveKey !== this.waveKey) {
+      const count = Math.max(4, mapping.harmonicProfile.length)
+      const real = new Float32Array(count + 1)
+      const imag = new Float32Array(count + 1)
+      mapping.harmonicProfile.forEach((amp, index) => {
+        imag[index + 1] = Math.max(0, amp)
+      })
+      try {
+        this.wave = context.createPeriodicWave(real, imag)
+        this.waveKey = waveKey
+      } catch {
+        this.wave = null
+      }
+    }
+    if (this.wave) {
+      this.voices.forEach((voice) => voice.setPeriodicWave(this.wave!))
+    }
+    this.noiseGain?.gain.setTargetAtTime(0.004 + mapping.noiseMix * 0.05, now, 0.6)
     const activeSpectral = 2 + Math.round(mapping.spectral * 4)
     this.spectralOscs.forEach((osc, index) => {
       const active = index < activeSpectral

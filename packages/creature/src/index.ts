@@ -118,6 +118,43 @@ export interface CreatureSoundMapping {
   stab: number
   /** Spectral richness of the microtonal field, 0..1. */
   spectral: number
+  /** Modular-synth family used by this creature. */
+  timbre: SynthTimbre
+  pitchMinHz: number
+  pitchMaxHz: number
+  noiseMix: number
+  /** Harmonic amplitudes for the periodic wave (index 0 = fundamental). */
+  harmonicProfile: number[]
+}
+
+export type SynthTimbre = 'additive' | 'subtractive' | 'wavetable' | 'noise' | 'granular' | 'folded' | 'ring'
+
+export interface OrganismSynthProfile {
+  timbre: SynthTimbre
+  /** Frequency world of the creature, Hz. */
+  pitchRange: [number, number]
+  /** Harmonic bias for the periodic wave. */
+  harmonics: number[]
+  noise: number
+  spectral: number
+  drift: number
+}
+
+/** Each creature lives in its own spectral and pitch world. */
+export const ORGANISM_SYNTH: Record<OrganismId, OrganismSynthProfile> = {
+  embryo: { timbre: 'additive', pitchRange: [160, 620], harmonics: [0.6, 0.9, 0.5, 0.35, 0.22, 0.15, 0.1, 0.07], noise: 0.05, spectral: 0.55, drift: 1.8 },
+  mycelium: { timbre: 'wavetable', pitchRange: [55, 240], harmonics: [0.9, 0.35, 0.55, 0.2, 0.3, 0.12, 0.18, 0.08], noise: 0.18, spectral: 0.6, drift: 1.2 },
+  coral: { timbre: 'subtractive', pitchRange: [40, 150], harmonics: [1, 0.5, 0.4, 0.25, 0.2, 0.1, 0.08, 0.05], noise: 0.12, spectral: 0.35, drift: 0.8 },
+  jellyfish: { timbre: 'granular', pitchRange: [90, 430], harmonics: [0.7, 0.3, 0.5, 0.22, 0.18, 0.12, 0.08, 0.05], noise: 0.35, spectral: 0.5, drift: 2.2 },
+  physarum: { timbre: 'wavetable', pitchRange: [65, 310], harmonics: [0.85, 0.45, 0.3, 0.4, 0.2, 0.18, 0.1, 0.06], noise: 0.15, spectral: 0.7, drift: 1.5 },
+  flock: { timbre: 'noise', pitchRange: [280, 1400], harmonics: [0.4, 0.3, 0.2, 0.15, 0.12, 0.08, 0.06, 0.04], noise: 0.6, spectral: 0.65, drift: 2.6 },
+  river: { timbre: 'granular', pitchRange: [70, 520], harmonics: [0.8, 0.25, 0.4, 0.3, 0.15, 0.12, 0.08, 0.05], noise: 0.45, spectral: 0.55, drift: 2.0 },
+  lichen: { timbre: 'folded', pitchRange: [45, 190], harmonics: [0.95, 0.6, 0.45, 0.3, 0.25, 0.15, 0.1, 0.06], noise: 0.1, spectral: 0.4, drift: 0.6 },
+  bacterium: { timbre: 'ring', pitchRange: [210, 1100], harmonics: [0.5, 0.7, 0.3, 0.45, 0.25, 0.2, 0.12, 0.08], noise: 0.08, spectral: 0.75, drift: 2.8 },
+}
+
+export function organismSynth(organismId: OrganismId): OrganismSynthProfile {
+  return ORGANISM_SYNTH[organismId] ?? ORGANISM_SYNTH.embryo
 }
 
 export interface CreatureMapping {
@@ -334,11 +371,12 @@ export type SoundScenario = 'habitat' | 'mobility'
 
 export function creatureMapping(
   parameters: CreatureParameters,
-  options: { edmTendency?: number; functionId?: LivingFunctionId | null; scenario?: SoundScenario } = {},
+  options: { edmTendency?: number; functionId?: LivingFunctionId | null; scenario?: SoundScenario; organismId?: OrganismId } = {},
 ): CreatureMapping {
   const edm = clamp01(options.edmTendency ?? 0.55)
   const fn = options.functionId ? livingFunctionById(options.functionId) : null
   const mobility = options.scenario === 'mobility'
+  const profile = organismSynth(options.organismId ?? 'embryo')
   const p = (id: CreatureParameterId): number => clamp01(parameters[id])
   const metabolism = p('metabolism')
   const membrane = p('membrane')
@@ -400,7 +438,10 @@ export function creatureMapping(
       growthRate: round(growth),
     },
     sound: {
-      baseHz: round(28 + (1 - metabolism) * 30 + (1 - pulse) * 22, 1),
+      baseHz: round(
+        profile.pitchRange[0] + (profile.pitchRange[1] - profile.pitchRange[0]) * clamp01(0.3 + pulse * 0.4 + metabolism * 0.2),
+        1,
+      ),
       tuningCents: microtonalTuning(seed, voiceCount),
       driftCentsPerSecond: round(0.6 + irritability * 3.9, 2),
       voiceCount,
@@ -420,7 +461,12 @@ export function creatureMapping(
       clusterRate,
       clusterSize,
       stab,
-      spectral: round(clamp01(0.2 + parameters.metabolism * 0.3 + parameters.irritability * 0.3 + edm * 0.2)),
+      spectral: round(clamp01(profile.spectral * 0.6 + parameters.irritability * 0.2 + edm * 0.2)),
+      timbre: profile.timbre,
+      pitchMinHz: profile.pitchRange[0],
+      pitchMaxHz: profile.pitchRange[1],
+      noiseMix: round(clamp01(profile.noise + parameters.irritability * 0.2)),
+      harmonicProfile: profile.harmonics,
     },
   }
 }
@@ -1273,6 +1319,9 @@ export interface EvolutionVariation {
   driftCentsPerSecond: number
   spectral: number
   accentBias: number
+  baseHz: number
+  harmonicProfile: number[]
+  noiseMix: number
 }
 
 /**
@@ -1306,6 +1355,10 @@ export function evolutionVariation(
     driftCentsPerSecond: round(clamp01(0.4 + rng() * 3.6), 2),
     spectral: round(clamp01(base.spectral * 0.55 + rng() * 0.45), 3),
     accentBias: round(rng(), 3),
+    // The whole register is re-seeded every step: it never settles in one zone.
+    baseHz: round(base.pitchMinHz + rng() * (base.pitchMaxHz - base.pitchMinHz), 1),
+    harmonicProfile: base.harmonicProfile.map((value) => round(clamp01(value * (0.35 + rng() * 1.5)), 3)),
+    noiseMix: round(clamp01(base.noiseMix * 0.5 + rng() * 0.5), 3),
   }
 }
 
@@ -1320,6 +1373,9 @@ export function evolvedSoundMapping(
     voiceCount: variation.voiceCount,
     driftCentsPerSecond: variation.driftCentsPerSecond,
     spectral: variation.spectral,
+    baseHz: variation.baseHz,
+    harmonicProfile: variation.harmonicProfile,
+    noiseMix: variation.noiseMix,
     accentRate: round(clamp01(mapping.sound.accentRate * 0.6 + variation.accentBias * 0.4), 3),
   }
 }

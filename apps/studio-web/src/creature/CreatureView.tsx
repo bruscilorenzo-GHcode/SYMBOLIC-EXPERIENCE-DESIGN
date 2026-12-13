@@ -119,8 +119,8 @@ export function CreatureView() {
   const scenario = panel === 'city' ? 'mobility' : 'habitat'
   const performing = useMemo(() => applyDisruption(conditioned, disruptLevel), [conditioned, disruptLevel])
   const mapping = useMemo(
-    () => creatureMapping(performing, { edmTendency, functionId, scenario }),
-    [performing, edmTendency, functionId, scenario],
+    () => creatureMapping(performing, { edmTendency, functionId, scenario, organismId }),
+    [performing, edmTendency, functionId, scenario, organismId],
   )
   const mobility = useMemo(() => cityMobility(mapping, functionId), [mapping, functionId])
   const impact = useMemo(() => habitatImpact(performing, mapping), [performing, mapping])
@@ -584,7 +584,10 @@ export function CreatureView() {
 
           <p className="cr-eyebrow">{t('Suono', 'Sound')}</p>
           <dl className="cr-grid">
-            <div><dt>{pick(SOUND_LABELS.baseHz!)}</dt><dd>{mapping.sound.baseHz.toFixed(1)} Hz</dd></div>
+            <div><dt>{pick(SOUND_LABELS.baseHz!)}</dt><dd>{evolved.baseHz.toFixed(1)} Hz</dd></div>
+            <div><dt>Timbre</dt><dd>{evolved.timbre}</dd></div>
+            <div><dt>{t('Intervallo', 'Range')}</dt><dd>{Math.round(evolved.pitchMinHz)}–{Math.round(evolved.pitchMaxHz)} Hz</dd></div>
+            <div><dt>{t('Rumore', 'Noise')}</dt><dd>{pct(evolved.noiseMix)}</dd></div>
             <div><dt>{pick(SOUND_LABELS.voices!)}</dt><dd>{mapping.sound.voiceCount}</dd></div>
             <div><dt>{pick(SOUND_LABELS.drift!)}</dt><dd>{mapping.sound.driftCentsPerSecond.toFixed(1)} ¢/s</dd></div>
             <div><dt>{pick(SOUND_LABELS.glitchRate!)}</dt><dd>{mapping.sound.glitchRate.toFixed(1)}/s</dd></div>
