@@ -31,8 +31,8 @@ import {
 } from '@aura-spec/creature'
 import './creature.css'
 
-type HabitatPreset = 'outside' | 'inside' | 'focus'
-type StreetPreset = 'human' | 'orbit' | 'traffic'
+type HabitatPreset = 'inhabit' | 'outside' | 'inside' | 'focus'
+type StreetPreset = 'inhabit' | 'human' | 'orbit' | 'traffic'
 type Variant = 'habitat' | 'street'
 
 interface SpaceProps {
@@ -70,8 +70,8 @@ const ROOM_HUE_OFFSET = 0
 
 export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClose: () => void }) {
   const [variant, setVariant] = useState<Variant>(space.initialVariant ?? 'habitat')
-  const [habitatPreset, setHabitatPreset] = useState<HabitatPreset>('outside')
-  const [streetPreset, setStreetPreset] = useState<StreetPreset>('human')
+  const [habitatPreset, setHabitatPreset] = useState<HabitatPreset>('inhabit')
+  const [streetPreset, setStreetPreset] = useState<StreetPreset>('inhabit')
   const [events, setEvents] = useState<string[]>([])
   const [patchMode, setPatchMode] = useState(false)
   const [lines, setLines] = useState<Array<{ id: number; points: Array<[number, number]>; closed: boolean; seed: number }>>([])
@@ -349,7 +349,7 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
         <div className="hsp3d-hud">
           {variant === 'habitat' ? (
             <>
-              <p className="hsp3d-title">HABITAT 3D // {layout.label.en.toUpperCase()}</p>
+              <p className="hsp3d-title">{habitatPreset === 'inhabit' ? "INSIDE THE CREATURE" : `HABITAT 3D // ${layout.label.en.toUpperCase()}`}</p>
               <p className="hsp3d-sub">
                 {garden.label.en} · {space.functionId.toUpperCase()} {space.conditionId ? `· ${space.conditionId.toUpperCase()}` : ''}
               </p>
@@ -374,7 +374,7 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
             </>
           ) : (
             <>
-              <p className="hsp3d-title">MG ROAD // {STREET_CONTEXT.city.en.toUpperCase()}</p>
+              <p className="hsp3d-title">{streetPreset === 'inhabit' ? 'INHABIT THE STREET // ' : ''}MG ROAD // {STREET_CONTEXT.city.en.toUpperCase()}</p>
               <p className="hsp3d-sub">
                 {t('umano nel traffico', 'human in traffic')} · {profile.vehicles} {t('veicoli', 'vehicles')} · {t('attesa', 'wait')} {profile.waitSeconds}s
               </p>
@@ -428,14 +428,14 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
 
         <div className="hsp3d-presets" role="group" aria-label={t('Viste', 'Views')}>
           {variant === 'habitat'
-            ? (['outside', 'inside', 'focus'] as const).map((id) => (
+            ? (['inhabit', 'outside', 'inside', 'focus'] as const).map((id) => (
                 <button key={id} type="button" className={habitatPreset === id ? 'is-active' : ''} onClick={() => changeHabitatPreset(id)}>
-                  {id === 'outside' ? t('Esterno', 'Outside') : id === 'inside' ? t('Dentro', 'Inside') : t('Focus', 'Focus')}
+                  {id === 'inhabit' ? t('Abitare', 'Inhabit') : id === 'outside' ? t('Esterno', 'Outside') : id === 'inside' ? t('Dentro', 'Inside') : t('Focus', 'Focus')}
                 </button>
               ))
-            : (['human', 'orbit', 'traffic'] as const).map((id) => (
+            : (['inhabit', 'human', 'orbit', 'traffic'] as const).map((id) => (
                 <button key={id} type="button" className={streetPreset === id ? 'is-active' : ''} onClick={() => changeStreetPreset(id)}>
-                  {id === 'human' ? t('Umano', 'Human') : id === 'orbit' ? t('Mappa', 'Map') : t('Traffico', 'Traffic')}
+                  {id === 'inhabit' ? t('Abitare', 'Inhabit') : id === 'human' ? t('Umano', 'Human') : id === 'orbit' ? t('Mappa', 'Map') : t('Traffico', 'Traffic')}
                 </button>
               ))}
         </div>
@@ -543,6 +543,7 @@ function HabitatScene({
         />
       ))}
 
+      <CreatureInterior palette={palette} pulse={pulse} mapping={mapping} />
       <Garden gardenId={gardenId} correlation={correlation.gardens[gardenId]} palette={palette} />
       <CreatureCore mapping={mapping} impact={impact} functionId={functionId} conditionId={conditionId} pulse={pulse} palette={palette} />
       <Modulor palette={palette} />
@@ -859,6 +860,85 @@ function mulberry32(seed: number): () => number {
   }
 }
 
+function CreatureInterior({
+  palette,
+  pulse,
+  mapping,
+}: {
+  palette: CreaturePalette
+  pulse: React.MutableRefObject<number>
+  mapping: CreatureMapping
+}) {
+  const shell = useRef<THREE.Group>(null)
+  const cells = useRef<THREE.Group>(null)
+  const rings = useMemo(
+    () =>
+      Array.from({ length: 7 }, (_, i) => ({
+        radius: 3.4 + i * 0.75,
+        rotation: [i * 0.7, i * 1.3, i * 0.4] as [number, number, number],
+        opacity: 0.05 + (i % 3) * 0.015,
+      })),
+    [],
+  )
+  const blobs = useMemo(
+    () =>
+      Array.from({ length: 26 }, (_, i) => {
+        const a = (i / 26) * Math.PI * 2
+        const r = 5.2 + (i % 4) * 0.55
+        return {
+          position: [Math.cos(a) * r, 0.6 + ((i * 7) % 10) / 3, Math.sin(a) * r] as [number, number, number],
+          size: 0.06 + (i % 5) * 0.025,
+        }
+      }),
+    [],
+  )
+
+  useFrame((state, delta) => {
+    const breath = (Math.sin(pulse.current * Math.PI * 2) + 1) / 2
+    if (shell.current) {
+      shell.current.scale.setScalar(1 + breath * 0.008)
+      shell.current.rotation.y += delta * 0.01
+    }
+    if (cells.current) {
+      cells.current.rotation.y += delta * (0.02 + mapping.space.density * 0.03)
+      cells.current.children.forEach((child, i) => {
+        child.position.y += Math.sin(state.clock.elapsedTime * 0.3 + i) * delta * 0.08
+      })
+    }
+  })
+
+  return (
+    <group ref={shell}>
+      {/* giant inner membrane of the creature: you are inside it */}
+      <mesh scale={8.8} raycast={() => null}>
+        <sphereGeometry args={[1, 40, 28]} />
+        <meshBasicMaterial color={palette.rooms[1]} side={THREE.BackSide} transparent opacity={0.09} />
+      </mesh>
+      <mesh scale={8.4} raycast={() => null}>
+        <sphereGeometry args={[1, 26, 18]} />
+        <meshBasicMaterial color={palette.accents[1]} side={THREE.BackSide} wireframe transparent opacity={0.05} />
+      </mesh>
+      {/* organic veins / ribs */}
+      {rings.map((ring, i) => (
+        <mesh key={i} rotation={ring.rotation} raycast={() => null}>
+          <torusGeometry args={[ring.radius, 0.02, 4, 48]} />
+          <meshBasicMaterial color={i % 2 === 0 ? palette.accents[0] : palette.rooms[2]} transparent opacity={ring.opacity} />
+        </mesh>
+      ))}
+      {/* inner cells floating around the visitor */}
+      <group ref={cells}>
+        {blobs.map((blob, i) => (
+          <mesh key={i} position={blob.position} raycast={() => null}>
+            <sphereGeometry args={[blob.size, 8, 8]} />
+            <meshBasicMaterial color={palette.accents[i % palette.accents.length]} transparent opacity={0.5} />
+          </mesh>
+        ))}
+      </group>
+      <pointLight color={palette.accents[0]} intensity={0.8} distance={18} />
+    </group>
+  )
+}
+
 function Garden({ gardenId, correlation, palette }: { gardenId: GardenId; correlation: number; palette: CreaturePalette }) {
   const count = 8 + Math.round(correlation * 10)
   return (
@@ -1151,6 +1231,7 @@ function StreetScene({
           </mesh>
         )
       })}
+      <StreetStrata palette={palette} complexity={complexity} />
       {/* signage */}
       <mesh position={[4.9, 2.2, 6]} rotation={[0, -Math.PI / 2, 0]}>
         <planeGeometry args={[2.4, 0.5]} />
@@ -1160,6 +1241,63 @@ function StreetScene({
         <planeGeometry args={[2.2, 0.5]} />
         <meshBasicMaterial color={palette.accents[0]} />
       </mesh>
+    </group>
+  )
+}
+
+function StreetStrata({ palette, complexity }: { palette: CreaturePalette; complexity: number }) {
+  const group = useRef<THREE.Group>(null)
+  const entities = useMemo(
+    () =>
+      Array.from({ length: 18 }, (_, i) => ({
+        layer: i % 3,
+        offset: (i / 18) * 36 - 18,
+        height: [0.6, 2.4, 4.1][i % 3]!,
+        speed: 0.35 + (i % 5) * 0.18,
+        size: 0.22 + (i % 4) * 0.12,
+        shape: i % 4,
+        phase: Math.random() * Math.PI * 2,
+        side: i % 2 === 0 ? 1 : -1,
+      })),
+    [],
+  )
+  useFrame((state, delta) => {
+    if (!group.current) return
+    const t = state.clock.elapsedTime
+    group.current.children.forEach((child, i) => {
+      const entity = entities[i]
+      if (!entity) return
+      entity.offset += delta * entity.speed * (0.5 + complexity * 1.5) * entity.side
+      if (entity.offset > 18) entity.offset = -18
+      if (entity.offset < -18) entity.offset = 18
+      child.position.set(entity.side * (1.8 + (entity.layer % 2) * 1.3), entity.height + Math.sin(t * 0.4 + entity.phase) * 0.18, entity.offset)
+      const morph = 0.82 + Math.sin(t * 0.25 + entity.phase) * 0.18
+      child.scale.setScalar(entity.size * morph)
+      child.rotation.y += delta * (0.15 + entity.layer * 0.1)
+      child.rotation.z = Math.sin(t * 0.2 + entity.phase) * 0.3
+    })
+  })
+  return (
+    <group ref={group}>
+      {entities.map((entity, i) => (
+        <mesh key={i} raycast={() => null}>
+          {entity.shape === 0 ? (
+            <icosahedronGeometry args={[1, 1]} />
+          ) : entity.shape === 1 ? (
+            <torusGeometry args={[0.75, 0.28, 6, 14]} />
+          ) : entity.shape === 2 ? (
+            <sphereGeometry args={[1, 10, 8]} />
+          ) : (
+            <coneGeometry args={[0.7, 1.4, 7]} />
+          )}
+          <meshBasicMaterial
+            color={palette.rooms[(i + entity.layer) % palette.rooms.length]}
+            wireframe={entity.layer === 2}
+            transparent
+            opacity={entity.layer === 2 ? 0.55 : 0.8}
+          />
+        </mesh>
+      ))}
     </group>
   )
 }
@@ -1320,12 +1458,14 @@ function HumanFigure({ palette }: { palette: CreaturePalette }) {
 }
 
 const HABITAT_PRESETS: Record<HabitatPreset, { position: [number, number, number]; target: [number, number, number] }> = {
+  inhabit: { position: [1.4, 1.8, 3.4], target: [0, 1.2, 0] },
   outside: { position: [9, 7, 11], target: [0, 1, 0] },
   inside: { position: [0.2, 1.7, 2.2], target: [0, 1.1, 0] },
   focus: { position: [2.7, 1.5, -2.4], target: [0, 1, 0] },
 }
 
 const STREET_PRESETS: Record<StreetPreset, { position: [number, number, number]; target: [number, number, number] }> = {
+  inhabit: { position: [0.3, 1.55, 3.2], target: [0, 1.4, -3] },
   human: { position: [0.0, 1.6, 5.4], target: [0, 1.1, 0] },
   orbit: { position: [10, 9, 13], target: [0, 0, 0] },
   traffic: { position: [2.4, 1.2, 2.6], target: [0, 1, 0] },

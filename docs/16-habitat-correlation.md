@@ -102,3 +102,14 @@ Rigenerazione o Alleanza genera un **evento disruptive**.
   sé (fino a 6 per dimensione), le auto di MG Road si moltiplicano fino a +12; ognuna è ispirata
   alla creatura (palette, forme, timbro). Il click suona uno “spawn” microtonale e la disruption
   trasforma la musica insieme alla proliferazione.
+
+## Abitare la creatura, abitare la strada
+
+- **Inhabit (Abitare)**: vista predefinita in cui si è **dentro la creatura** — una membrana
+  interna gigante (sfera BackSide traslucida), vene/ribs organiche e cellule sospese attorno al
+  visitatore; gli organi delle dimensioni umane sono dentro il corpo. Camera dentro la membrana,
+  respiro del corpo, luce organica. Preset: Inhabit / Outside / Inside / Focus.
+- **Abitare la strada**: la strada è **multistrato**: veicoli organici a terra, pod a mezz'aria
+  (2.4 m) e forme sospese (4.1 m), a velocità e direzioni diverse, che cambiano forma lentamente
+  (morph continuo, palette della creatura). La camera Inhabit sta nel flusso, all'altezza degli
+  occhi. Preset: Inhabit / Human / Map / Traffic.
