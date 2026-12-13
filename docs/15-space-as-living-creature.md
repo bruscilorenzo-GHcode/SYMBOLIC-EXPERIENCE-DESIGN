@@ -171,19 +171,18 @@ dentro il vocabolario dei synth modulari:
 
 ## Bilanciamento del mix
 
-Gli alti non devono dominare: shelf fisso sul master (prima del compressore e quindi anche
-nella registrazione):
-- **low-shelf +2 dB a 140 Hz**, mid di riferimento a 0 dB, **high-shelf −6 dB a 3.8 kHz** →
-  gli alti stanno **−8 dB rispetto ai bassi** e **−6 dB rispetto ai medi**.
-- I parziali spettrali più acuti sono ulteriormente pesati (`1/(1+0.35·indice)`), così il
-  mondo timbrico resta techno-minimal senza punte fastidiose.
+Il master è diviso in **tre bande** (lowpass 250 Hz, banda 250–3.5 kHz, highpass 3.5 kHz),
+ognuna con il proprio guadagno lineare. Default: low 1.26 (**+2 dB**), mid 1.0 (**0 dB**),
+high 0.5 (**−6 dB**) → alti **−8 dB rispetto ai bassi**, **−6 dB rispetto ai medi**. I parziali
+spettrali acuti sono ulteriormente pesati (`1/(1+0.35·indice)`).
 
 ## Mixer spettrale e dinamica di volume
 
-- **Mix spettrale LOW / MID / HIGH** (dB, da −18 a +6): tre fader che agiscono sul master EQ
-  (low-shelf 140 Hz, peaking 1 kHz, high-shelf 3.8 kHz). Default bilanciato: +2 / 0 / −6 dB;
-  il mix è salvato in locale e incluso nella registrazione. “Ripristina mix bilanciato” riporta
-  ai valori di sicurezza.
+- **Mix spettrale LOW / MID / HIGH**: tre fader di **guadagno lineare 0–2** (0 = banda
+  completamente muta, 1 = unità). Il master è splittato in tre bande reali (lowpass 250 Hz,
+  banda 250–3.5 kHz, highpass 3.5 kHz): portare un fader a 0 **uccide davvero tutte le
+  frequenze** di quel range. Default +2 / 0 / −6 dB; mix salvato in locale e incluso nella
+  registrazione. “Ripristina mix bilanciato” ricarica i default.
 - **Volume automatico più vario**: nei modi automatici il livello complessivo respira con
   target casuali 0.35–1.0 ogni 1.2–3.4 s (swell e ritiri irregolari, non periodici); fuori dai
   modi automatici la dinamica è più contenuta. Il compressore protegge il master.

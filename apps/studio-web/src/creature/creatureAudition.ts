@@ -1,5 +1,5 @@
 import type { CreatureSoundMapping } from '@aura-spec/creature'
-import { MIX_BALANCE, PATCH_SOLO_GAIN, spectralGainWeight } from './mixBalance'
+import { MIX_BANDS, PATCH_SOLO_GAIN, spectralGainWeight, type MixGains } from './mixBalance'
 
 const MAX_VOICES = 8
 
@@ -34,9 +34,9 @@ export class CreatureAudition {
   private noiseFilter: BiquadFilterNode | null = null
   private wave: PeriodicWave | null = null
   private waveKey = ''
-  private lowShelf: BiquadFilterNode | null = null
-  private midPeak: BiquadFilterNode | null = null
-  private highShelf: BiquadFilterNode | null = null
+  private lowGain: GainNode | null = null
+  private midGain: GainNode | null = null
+  private highGain: GainNode | null = null
   private autoGain: GainNode | null = null
   private patchBus: GainNode | null = null
   private autoVolumeTimer: number | null = null
@@ -53,12 +53,14 @@ export class CreatureAudition {
   }
 
   /** User-controlled spectral mix, in dB (LOW / MID / HIGH). */
-  setMix(mix: { low: number; mid: number; high: number }): void {
+  setMix(mix: MixGains): void {
     if (!this.context) return
     const now = this.context.currentTime
-    this.lowShelf?.gain.setTargetAtTime(mix.low, now, 0.15)
-    this.midPeak?.gain.setTargetAtTime(mix.mid, now, 0.15)
-    this.highShelf?.gain.setTargetAtTime(mix.high, now, 0.15)
+    const clamp = (value: number): number => Math.max(0, Math.min(2, value))
+    this.lowGain?.gain.setTargetAtTime(clamp(mix.low), now, 0.15)
+    this.midGain?.gain.setTargetAtTime(clamp(mix.mid), now, 0.15)
+    this.highGain?.gain.setTargetAtTime(clamp(mix.high), now, 0.15)
+    document.documentElement.dataset.creatureMix = JSON.stringify({ low: clamp(mix.low), mid: clamp(mix.mid), high: clamp(mix.high) })
   }
 
   /** Automatic mode: more varied loudness swells, irregular in time. */
@@ -102,26 +104,41 @@ export class CreatureAudition {
     compressor.ratio.value = 4
     compressor.attack.value = 0.005
     compressor.release.value = 0.2
-    const lowShelf = context.createBiquadFilter()
-    lowShelf.type = 'lowshelf'
-    lowShelf.frequency.value = MIX_BALANCE.lowShelfHz
-    lowShelf.gain.value = MIX_BALANCE.lowShelfDb
-    const midPeak = context.createBiquadFilter()
-    midPeak.type = 'peaking'
-    midPeak.frequency.value = 1000
-    midPeak.Q.value = 0.9
-    midPeak.gain.value = 0
-    const highShelf = context.createBiquadFilter()
-    highShelf.type = 'highshelf'
-    highShelf.frequency.value = MIX_BALANCE.highShelfHz
-    highShelf.gain.value = MIX_BALANCE.highShelfDb
+    // Three-band split: each band has its own gain (0 = fully muted).
+    const lowFilter = context.createBiquadFilter()
+    lowFilter.type = 'lowpass'
+    lowFilter.frequency.value = MIX_BANDS.lowCrossoverHz
+    lowFilter.Q.value = 0.7
+    const midHigh = context.createBiquadFilter()
+    midHigh.type = 'highpass'
+    midHigh.frequency.value = MIX_BANDS.lowCrossoverHz
+    midHigh.Q.value = 0.7
+    const midLow = context.createBiquadFilter()
+    midLow.type = 'lowpass'
+    midLow.frequency.value = MIX_BANDS.highCrossoverHz
+    midLow.Q.value = 0.7
+    const highFilter = context.createBiquadFilter()
+    highFilter.type = 'highpass'
+    highFilter.frequency.value = MIX_BANDS.highCrossoverHz
+    highFilter.Q.value = 0.7
+    const lowGain = context.createGain()
+    lowGain.gain.value = MIX_BANDS.defaultGains.low
+    const midGain = context.createGain()
+    midGain.gain.value = MIX_BANDS.defaultGains.mid
+    const highGain = context.createGain()
+    highGain.gain.value = MIX_BANDS.defaultGains.high
+    const merge = context.createGain()
+    merge.gain.value = 1
+    master.connect(lowFilter).connect(lowGain).connect(merge)
+    master.connect(midHigh).connect(midLow).connect(midGain).connect(merge)
+    master.connect(highFilter).connect(highGain).connect(merge)
     const autoGain = context.createGain()
     autoGain.gain.value = 1
-    master.connect(lowShelf).connect(midPeak).connect(highShelf).connect(autoGain).connect(compressor)
+    merge.connect(autoGain).connect(compressor)
     compressor.connect(context.destination)
-    this.lowShelf = lowShelf
-    this.midPeak = midPeak
-    this.highShelf = highShelf
+    this.lowGain = lowGain
+    this.midGain = midGain
+    this.highGain = highGain
     this.autoGain = autoGain
 
     const filter = context.createBiquadFilter()
@@ -485,9 +502,9 @@ export class CreatureAudition {
     this.noiseFilter = null
     this.wave = null
     this.waveKey = ''
-    this.lowShelf = null
-    this.midPeak = null
-    this.highShelf = null
+    this.lowGain = null
+    this.midGain = null
+    this.highGain = null
     this.autoGain = null
     this.patchBus = null
     this.recordDest = null
@@ -609,20 +626,38 @@ export class CreatureAudition {
     }
 
     if (regularity > 0.65) {
-      // Stable minimal techno: steady kick, evolving hats, rare breaks.
-      if (step % 4 === 0) this.kick(level)
-      else if (step === 8 && bar % 8 === 7) this.kick(level * 0.6)
-      if (step % 2 === 0) this.hat(level * (bar % 4 < 2 ? 0.55 : 0.4))
-      if ((step === 4 || step === 12) && mapping.clap > 0.25) this.clap(level * 0.5)
-      if (step === 14 && bar % 8 === 7 && Math.random() < 0.5) this.glitchSnare(level * 0.25)
-      if (mapping.offbeatBass > 0.4 && (step === 2 || step === 6 || step === 10 || step === 14)) this.offbeatBass(level * mapping.offbeatBass)
+      // EDM-IDM: broken, syncopated kick patterns; no plain four-on-floor.
+      const kickPatterns = [
+        [0, 3, 8, 11],
+        [0, 6, 10],
+        [0, 4, 11, 14],
+        [0, 7, 10, 13],
+        [0, 5, 8, 14],
+      ]
+      const pattern = kickPatterns[bar % kickPatterns.length]!
+      if (pattern.includes(step)) this.kick(level * (step === 0 ? 1 : 0.78))
+      else if (step === 15 && Math.random() < 0.12) this.kick(level * 0.4)
+      if (bar % 2 === 0) {
+        if (step % 2 === 0) this.hat(level * 0.5)
+      } else if (step % 4 === 1 || step % 4 === 3) {
+        this.hat(level * 0.45)
+      }
+      if (bar % 4 === 3 && step === 14) this.hat(level * 0.3)
+      if (mapping.clap > 0.2 && ((bar % 2 === 0 && (step === 4 || step === 12)) || (bar % 2 === 1 && (step === 3 || step === 11)))) {
+        this.clap(level * 0.45)
+      }
+      if (bar % 8 === 7 && (step === 13 || step === 15) && Math.random() < 0.4) this.glitchSnare(level * 0.25)
+      if (mapping.offbeatBass > 0.3 && (step === 2 || step === 6 || step === 10 || step === 14)) {
+        this.offbeatBass(level * mapping.offbeatBass)
+      }
       return
     }
 
-    // Mixed middle ground.
-    if (mapping.fourOnFloor && step % 4 === 0) this.kick(level)
-    else if (!mapping.fourOnFloor && (step === 0 || step === 8)) this.kick(level * 0.85)
-    else if (Math.random() < 0.08 * (1 - regularity)) this.kick(level * 0.5)
+    // Mixed middle ground: syncopated, IDM-leaning.
+    const mixedKicks = [[0, 6, 10], [0, 3, 8, 11], [0, 4, 9, 14]]
+    const mixedPattern = mixedKicks[bar % mixedKicks.length]!
+    if (mixedPattern.includes(step)) this.kick(level * 0.85)
+    else if (Math.random() < 0.08 * (1 - regularity)) this.kick(level * 0.45)
     if (mapping.hatDensity > 0.65) {
       if (step % 2 === 0) this.hat(level * 0.6)
     } else if (step % 4 === 2) {
@@ -643,24 +678,54 @@ export class CreatureAudition {
       const strength = pattern.steps[index] ?? 0
       if (strength === 0) return
       const now = context.currentTime
-      const tuning = this.mapping!.tuningCents
-      const cents = tuning[Math.floor(pattern.notes[index]! * tuning.length)] ?? 0
-      const octave = 2 + Math.floor(pattern.notes[index]! * 3)
-      const hz = this.mapping!.baseHz * octave * 2 ** (cents / 1200)
-      const osc = context.createOscillator()
-      const gain = context.createGain()
-      const filter = context.createBiquadFilter()
-      filter.type = 'bandpass'
-      filter.frequency.value = 1800 + pattern.notes[index]! * 2600
-      filter.Q.value = 2.5
-      osc.type = 'triangle'
-      osc.frequency.value = hz
-      gain.gain.setValueAtTime(0.0001, now)
-      gain.gain.linearRampToValueAtTime(0.008 + strength * 0.006, now + 0.004)
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.05 + strength * 0.03)
-      osc.connect(filter).connect(gain).connect(musicGain)
-      osc.start(now)
-      osc.stop(now + 0.12)
+      const note = pattern.notes[index] ?? 0
+      const cents = this.mapping!.tuningCents[Math.floor(note * this.mapping!.tuningCents.length)] ?? 0
+      const level = 0.5 + strength * 0.2
+      if (strength === 1) {
+        // kick
+        const osc = context.createOscillator()
+        const gain = context.createGain()
+        osc.type = 'sine'
+        osc.frequency.setValueAtTime(110 + note * 40, now)
+        osc.frequency.exponentialRampToValueAtTime(42, now + 0.12)
+        gain.gain.setValueAtTime(0.0001, now)
+        gain.gain.linearRampToValueAtTime(0.05 * level, now + 0.005)
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.2)
+        osc.connect(gain).connect(musicGain)
+        osc.start(now)
+        osc.stop(now + 0.24)
+      } else if (strength === 2) {
+        // hat
+        const buffer = context.createBuffer(1, Math.floor(context.sampleRate * 0.05), context.sampleRate)
+        const data = buffer.getChannelData(0)
+        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+        const source = context.createBufferSource()
+        source.buffer = buffer
+        const high = context.createBiquadFilter()
+        high.type = 'highpass'
+        high.frequency.value = 6500 + note * 1500
+        const gain = context.createGain()
+        gain.gain.setValueAtTime(0.02 * level, now)
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.045)
+        source.connect(high).connect(gain).connect(musicGain)
+        source.start(now)
+      } else {
+        // snare / tom: percussive, microtonal filter colour
+        const buffer = context.createBuffer(1, Math.floor(context.sampleRate * 0.08), context.sampleRate)
+        const data = buffer.getChannelData(0)
+        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+        const source = context.createBufferSource()
+        source.buffer = buffer
+        const band = context.createBiquadFilter()
+        band.type = 'bandpass'
+        band.frequency.value = 1200 + note * 2200 + cents
+        band.Q.value = 1.8
+        const gain = context.createGain()
+        gain.gain.setValueAtTime(0.035 * level, now)
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.08)
+        source.connect(band).connect(gain).connect(musicGain)
+        source.start(now)
+      }
     })
   }
 

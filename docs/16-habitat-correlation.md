@@ -94,8 +94,9 @@ Rigenerazione o Alleanza genera un **evento disruptive**.
 
 ## Forme chiuse = pattern; proliferazione
 
-- **Se il disegno si chiude**, la linea diventa un **pattern ritmico** riconoscibile: un loop
-  di 16 passi microtonali generato dal seed della forma, sovrapposto al drumming base. Le forme
+- **Se il disegno si chiude**, la linea diventa un **pattern ritmico principalmente percussivo**
+  (kick, hat, snare/tom con filtri microtonali) su 16 passi generato dal seed della forma,
+  sovrapposto al drumming base. Le forme
   chiuse sono disegnate come poligoni con etichetta `RITMO nn`; le linee aperte restano `SOLO nn`.
   *Pulisci* ferma pattern e toni; Loop li riattiva.
 - **Click su organi o auto = proliferazione**: gli organi generano copie più piccole attorno a
@@ -113,3 +114,10 @@ Rigenerazione o Alleanza genera un **evento disruptive**.
   (2.4 m) e forme sospese (4.1 m), a velocità e direzioni diverse, che cambiano forma lentamente
   (morph continuo, palette della creatura). La camera Inhabit sta nel flusso, all'altezza degli
   occhi. Preset: Inhabit / Human / Map / Traffic.
+
+## Drumming EDM-IDM
+
+Anche a EDM massimo il kick non è un banale quattro quarti: pattern sincopati che cambiano per
+battuta (`[0,3,8,11]`, `[0,6,10]`, `[0,4,11,14]`, …), ghost kick occasionali, hat alternate,
+clap spostati, pause minimal. A EDM minimo il drumming è decostruito-glitch. I loop disegnati
+sono percussivi e si sommano al groove.

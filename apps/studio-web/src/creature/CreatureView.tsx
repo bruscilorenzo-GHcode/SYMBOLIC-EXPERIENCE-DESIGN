@@ -43,6 +43,7 @@ import { SystemBar } from '../system/SystemBar'
 import { CreatureField } from './CreatureField'
 import { CreatureAudition } from './creatureAudition'
 import { CityMobilityField } from './CityMobilityField'
+import { MIX_BANDS, gainToDb } from './mixBalance'
 import { HabitatOverlay } from './HabitatOverlay'
 import { HabitatMorphCanvas } from './HabitatMorphCanvas'
 import { HabitatSpaceOverlay } from './HabitatSpace3D'
@@ -100,20 +101,20 @@ export function CreatureView() {
   const [recording, setRecording] = useState(false)
   const [recordSeconds, setRecordSeconds] = useState(0)
   const [mix, setMix] = useState<{ low: number; mid: number; high: number }>(() => {
+    const defaults = { ...MIX_BANDS.defaultGains }
     try {
-      const raw = window.localStorage.getItem('creature.mix.v1')
+      const raw = window.localStorage.getItem('creature.mix.v2')
       if (raw) {
         const data = JSON.parse(raw) as Partial<{ low: number; mid: number; high: number }>
-        return {
-          low: typeof data.low === 'number' ? data.low : 2,
-          mid: typeof data.mid === 'number' ? data.mid : 0,
-          high: typeof data.high === 'number' ? data.high : -6,
+        const valid = (value: unknown): value is number => typeof value === 'number' && value >= 0 && value <= 2
+        if (valid(data.low) && valid(data.mid) && valid(data.high)) {
+          return { low: data.low, mid: data.mid, high: data.high }
         }
       }
     } catch {
       // fall through to defaults
     }
-    return { low: 2, mid: 0, high: -6 }
+    return defaults
   })
   const [disruptLevel, setDisruptLevel] = useState(0)
   const [lastDisrupt, setLastDisrupt] = useState<{ zone: HumanFunctionZone; id: number } | null>(null)
@@ -340,7 +341,7 @@ export function CreatureView() {
   useEffect(() => {
     audition.current?.setMix(mix)
     try {
-      window.localStorage.setItem('creature.mix.v1', JSON.stringify(mix))
+      window.localStorage.setItem('creature.mix.v2', JSON.stringify(mix))
     } catch {
       // local only
     }
@@ -513,31 +514,35 @@ export function CreatureView() {
           </div>
           <label className="cr-edm">
             <span>
-              <b>{t('Tendenza EDM', 'EDM tendency')}</b>
+              <b>{t('Tendenza EDM-IDM', 'EDM-IDM tendency')}</b>
               <em>{Math.round(edm * 100)}</em>
             </span>
             <input type="range" min={0} max={1} step={0.01} value={edm} onChange={(event) => setEdm(Number(event.target.value))} />
             <small>{t('misura, non tono: struttura ritmica, energia, sidechain', 'measure, not key: rhythmic structure, energy, sidechain')}</small>
           </label>
           <div className="cr-mixpanel">
-            <p className="cr-eyebrow">{t('Mix spettrale · dB', 'Spectral mix · dB')}</p>
-            {(['low', 'mid', 'high'] as const).map((band) => (
-              <label key={band} className="cr-mix">
-                <span>
-                  <b>{band === 'low' ? 'LOW' : band === 'mid' ? 'MID' : 'HIGH'}</b>
-                  <em>{mix[band] > 0 ? '+' : ''}{mix[band]} dB</em>
-                </span>
-                <input
-                  type="range"
-                  min={-18}
-                  max={6}
-                  step={0.5}
-                  value={mix[band]}
-                  onChange={(event) => setMix((current) => ({ ...current, [band]: Number(event.target.value) }))}
-                />
-              </label>
-            ))}
-            <button type="button" className="cr-mixreset" onClick={() => setMix({ low: 2, mid: 0, high: -6 })}>
+            <p className="cr-eyebrow">{t('Mix spettrale · 0 = muto', 'Spectral mix · 0 = mute')}</p>
+            {(['low', 'mid', 'high'] as const).map((band) => {
+              const gain = mix[band]
+              const db = gainToDb(gain)
+              return (
+                <label key={band} className="cr-mix">
+                  <span>
+                    <b>{band === 'low' ? 'LOW' : band === 'mid' ? 'MID' : 'HIGH'}</b>
+                    <em>{gain <= 0 ? t('MUTO', 'MUTE') : `${db > 0 ? '+' : ''}${db.toFixed(1)} dB`}</em>
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={2}
+                    step={0.01}
+                    value={gain}
+                    onChange={(event) => setMix((current) => ({ ...current, [band]: Number(event.target.value) }))}
+                  />
+                </label>
+              )
+            })}
+            <button type="button" className="cr-mixreset" onClick={() => setMix({ ...MIX_BANDS.defaultGains })}>
               {t('Ripristina mix bilanciato', 'Reset balanced mix')}
             </button>
           </div>

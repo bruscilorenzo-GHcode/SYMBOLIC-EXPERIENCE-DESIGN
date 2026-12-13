@@ -1,19 +1,24 @@
 /**
- * Static mix balance for the creature world (checked by tests):
- * highs sit at least 8 dB under the lows and 6 dB under the mids.
+ * Three-band split of the creature mix. Band gains are linear: 0 mutes the
+ * band completely, 1 is unity. Defaults keep the requested tilt (highs are
+ * 8 dB under lows and 6 dB under mids).
  */
-export const MIX_BALANCE = {
-  lowShelfHz: 140,
-  lowShelfDb: 2,
-  highShelfHz: 3800,
-  highShelfDb: -6,
+export const MIX_BANDS = {
+  lowCrossoverHz: 250,
+  highCrossoverHz: 3500,
+  defaultGains: { low: 1.26, mid: 1, high: 0.5 },
 } as const
 
-export const HIGH_VS_LOW_DB = MIX_BALANCE.highShelfDb - MIX_BALANCE.lowShelfDb
-export const HIGH_VS_MID_DB = MIX_BALANCE.highShelfDb
+export type MixGains = { low: number; mid: number; high: number }
+
+export function gainToDb(gain: number): number {
+  return gain <= 0 ? -Infinity : 20 * Math.log10(gain)
+}
+
+export const HIGH_VS_LOW_DB = gainToDb(MIX_BANDS.defaultGains.high) - gainToDb(MIX_BANDS.defaultGains.low)
+export const HIGH_VS_MID_DB = gainToDb(MIX_BANDS.defaultGains.high) - gainToDb(MIX_BANDS.defaultGains.mid)
 
 export function spectralGainWeight(index: number): number {
-  // Higher partials are progressively quieter, reinforcing the tilt.
   return 1 / (1 + index * 0.35)
 }
 
