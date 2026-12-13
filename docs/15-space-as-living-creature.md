@@ -187,3 +187,10 @@ nella registrazione):
 - **Volume automatico più vario**: nei modi automatici il livello complessivo respira con
   target casuali 0.35–1.0 ogni 1.2–3.4 s (swell e ritiri irregolari, non periodici); fuori dai
   modi automatici la dinamica è più contenuta. Il compressore protegge il master.
+
+## Alti solo manuali (ripristino)
+
+Niente filamenti medio-acuti continui: il banco spettrale automatico è silenziato, il rumore
+è minimo e l'alone frattale compare **solo durante un gesto manuale** (click su organi/strada,
+linee tracciate). I glitch automatici sono rari (rate ridotti a ~15% di prima); gli eventi
+rapidi e luminosi restano appannaggio dell'utente, come nella versione precedente.

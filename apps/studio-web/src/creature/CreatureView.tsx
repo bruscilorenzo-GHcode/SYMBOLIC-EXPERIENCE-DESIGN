@@ -593,6 +593,7 @@ export function CreatureView() {
             impact={impact}
             parameters={performing}
             fractal={variation.fractal}
+            manualEnergy={disruptLevel}
             label={t('Campo dell’organismo', 'Organism field')}
           />
           <p className="cr-form">

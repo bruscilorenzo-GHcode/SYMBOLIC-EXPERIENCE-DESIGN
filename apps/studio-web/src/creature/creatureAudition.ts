@@ -472,8 +472,9 @@ export class CreatureAudition {
     if (this.wave) {
       this.voices.forEach((voice) => voice.setPeriodicWave(this.wave!))
     }
-    this.noiseGain?.gain.setTargetAtTime(0.002 + mapping.noiseMix * 0.025, now, 0.6)
-    const activeSpectral = 1 + Math.round(mapping.spectral * 3)
+    this.noiseGain?.gain.setTargetAtTime(0.0005 + mapping.noiseMix * 0.004, now, 0.6)
+    // No continuous mid/high spectral filaments: high events are manual.
+    const activeSpectral = 0
     this.spectralOscs.forEach((osc, index) => {
       const active = index < activeSpectral
       const cents = tuning[index % tuning.length] ?? 0
@@ -504,7 +505,8 @@ export class CreatureAudition {
     burst.connect(band).connect(gain).connect(this.filter)
     burst.start(now)
     burst.stop(now + 0.24)
-    const interval = 1000 / Math.max(0.4, this.mapping.glitchRate)
+    // Automatic glitches are rare; the fast ones are user-drawn.
+    const interval = 1000 / Math.max(0.03, this.mapping.glitchRate * 0.15)
     this.glitchTimer = window.setTimeout(() => this.scheduleGlitch(), interval * (0.6 + Math.random() * 0.8))
   }
 
@@ -580,7 +582,7 @@ export class CreatureAudition {
     osc.start(now)
     osc.stop(now + 0.34)
     this.currentAccentRate = mapping.accentRate
-    const interval = 1000 / Math.max(0.1, 0.25 + mapping.accentRate * 4)
+    const interval = 1000 / Math.max(0.02, 0.02 + mapping.accentRate * 0.3)
     this.accentTimer = window.setTimeout(() => this.scheduleAccent(), interval * (0.6 + Math.random() * 0.8))
   }
 
@@ -619,7 +621,7 @@ export class CreatureAudition {
         osc.stop(now + 0.12)
       }, delay)
     }
-    const interval = 1000 / Math.max(0.1, mapping.clusterRate)
+    const interval = 1000 / Math.max(0.03, mapping.clusterRate * 0.12)
     this.clusterTimer = window.setTimeout(() => this.scheduleClusters(), interval * (0.7 + Math.random() * 0.6))
   }
 
