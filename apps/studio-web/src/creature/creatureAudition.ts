@@ -1,4 +1,5 @@
 import type { CreatureSoundMapping } from '@aura-spec/creature'
+import { MIX_BALANCE, spectralGainWeight } from './mixBalance'
 
 const MAX_VOICES = 8
 
@@ -63,7 +64,15 @@ export class CreatureAudition {
     compressor.ratio.value = 4
     compressor.attack.value = 0.005
     compressor.release.value = 0.2
-    master.connect(compressor)
+    const lowShelf = context.createBiquadFilter()
+    lowShelf.type = 'lowshelf'
+    lowShelf.frequency.value = MIX_BALANCE.lowShelfHz
+    lowShelf.gain.value = MIX_BALANCE.lowShelfDb
+    const highShelf = context.createBiquadFilter()
+    highShelf.type = 'highshelf'
+    highShelf.frequency.value = MIX_BALANCE.highShelfHz
+    highShelf.gain.value = MIX_BALANCE.highShelfDb
+    master.connect(lowShelf).connect(highShelf).connect(compressor)
     compressor.connect(context.destination)
 
     const filter = context.createBiquadFilter()
@@ -418,7 +427,7 @@ export class CreatureAudition {
       const ratio = 2 + (index % 5) + (index % 2 === 0 ? 0 : 0.5)
       if (active) osc.frequency.setTargetAtTime(mapping.baseHz * ratio * 2 ** (cents / 1200), now, 0.5)
       const gain = this.spectralGains[index]
-      gain?.gain.setTargetAtTime(active ? 0.003 + mapping.spectral * 0.012 : 0, now, 0.8)
+      gain?.gain.setTargetAtTime(active ? (0.003 + mapping.spectral * 0.012) * spectralGainWeight(index) : 0, now, 0.8)
     })
   }
 

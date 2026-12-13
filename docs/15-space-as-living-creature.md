@@ -168,3 +168,12 @@ dentro il vocabolario dei synth modulari:
   continuamente voci e parziali. **Nessuna zona di frequenza viene stabilizzata**: niente LFO
   periodici, niente centro fisso.
 - Il compressore protegge il master; la registrazione resta disponibile (audio + video).
+
+## Bilanciamento del mix
+
+Gli alti non devono dominare: shelf fisso sul master (prima del compressore e quindi anche
+nella registrazione):
+- **low-shelf +2 dB a 140 Hz**, mid di riferimento a 0 dB, **high-shelf −6 dB a 3.8 kHz** →
+  gli alti stanno **−8 dB rispetto ai bassi** e **−6 dB rispetto ai medi**.
+- I parziali spettrali più acuti sono ulteriormente pesati (`1/(1+0.35·indice)`), così il
+  mondo timbrico resta techno-minimal senza punte fastidiose.
