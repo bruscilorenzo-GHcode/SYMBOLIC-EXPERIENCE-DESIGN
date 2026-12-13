@@ -177,3 +177,13 @@ nella registrazione):
   gli alti stanno **−8 dB rispetto ai bassi** e **−6 dB rispetto ai medi**.
 - I parziali spettrali più acuti sono ulteriormente pesati (`1/(1+0.35·indice)`), così il
   mondo timbrico resta techno-minimal senza punte fastidiose.
+
+## Mixer spettrale e dinamica di volume
+
+- **Mix spettrale LOW / MID / HIGH** (dB, da −18 a +6): tre fader che agiscono sul master EQ
+  (low-shelf 140 Hz, peaking 1 kHz, high-shelf 3.8 kHz). Default bilanciato: +2 / 0 / −6 dB;
+  il mix è salvato in locale e incluso nella registrazione. “Ripristina mix bilanciato” riporta
+  ai valori di sicurezza.
+- **Volume automatico più vario**: nei modi automatici il livello complessivo respira con
+  target casuali 0.35–1.0 ogni 1.2–3.4 s (swell e ritiri irregolari, non periodici); fuori dai
+  modi automatici la dinamica è più contenuta. Il compressore protegge il master.

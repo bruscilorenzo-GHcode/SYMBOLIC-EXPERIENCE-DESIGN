@@ -99,6 +99,22 @@ export function CreatureView() {
   const [evoT, setEvoT] = useState(0)
   const [recording, setRecording] = useState(false)
   const [recordSeconds, setRecordSeconds] = useState(0)
+  const [mix, setMix] = useState<{ low: number; mid: number; high: number }>(() => {
+    try {
+      const raw = window.localStorage.getItem('creature.mix.v1')
+      if (raw) {
+        const data = JSON.parse(raw) as Partial<{ low: number; mid: number; high: number }>
+        return {
+          low: typeof data.low === 'number' ? data.low : 2,
+          mid: typeof data.mid === 'number' ? data.mid : 0,
+          high: typeof data.high === 'number' ? data.high : -6,
+        }
+      }
+    } catch {
+      // fall through to defaults
+    }
+    return { low: 2, mid: 0, high: -6 }
+  })
   const [disruptLevel, setDisruptLevel] = useState(0)
   const [lastDisrupt, setLastDisrupt] = useState<{ zone: HumanFunctionZone; id: number } | null>(null)
   const audition = useRef<CreatureAudition | null>(null)
@@ -190,6 +206,8 @@ export function CreatureView() {
         const engine = audition.current ?? new CreatureAudition()
         audition.current = engine
         await engine.start(evolved)
+        engine.setMix(mix)
+        engine.setAutoVolume(evolving || autoCycle)
         setPlaying(true)
       } catch {
         return
@@ -275,6 +293,8 @@ export function CreatureView() {
         const engine = audition.current ?? new CreatureAudition()
         audition.current = engine
         await engine.start(evolved)
+        engine.setMix(mix)
+        engine.setAutoVolume(evolving || autoCycle)
         setPlaying(true)
       } catch {
         return
@@ -307,6 +327,19 @@ export function CreatureView() {
   useEffect(() => {
     if (playing) audition.current?.update(evolved)
   }, [evolved, playing])
+
+  useEffect(() => {
+    audition.current?.setMix(mix)
+    try {
+      window.localStorage.setItem('creature.mix.v1', JSON.stringify(mix))
+    } catch {
+      // local only
+    }
+  }, [mix])
+
+  useEffect(() => {
+    audition.current?.setAutoVolume(evolving || autoCycle)
+  }, [evolving, autoCycle])
 
   // Smooth morph whenever the living function changes.
   useEffect(() => {
@@ -372,6 +405,8 @@ export function CreatureView() {
       const engine = audition.current ?? new CreatureAudition()
       audition.current = engine
       await engine.start(evolved)
+      engine.setMix(mix)
+      engine.setAutoVolume(evolving || autoCycle)
       setPlaying(true)
     } catch {
       setPlaying(false)
@@ -475,6 +510,28 @@ export function CreatureView() {
             <input type="range" min={0} max={1} step={0.01} value={edm} onChange={(event) => setEdm(Number(event.target.value))} />
             <small>{t('misura, non tono: struttura ritmica, energia, sidechain', 'measure, not key: rhythmic structure, energy, sidechain')}</small>
           </label>
+          <div className="cr-mixpanel">
+            <p className="cr-eyebrow">{t('Mix spettrale · dB', 'Spectral mix · dB')}</p>
+            {(['low', 'mid', 'high'] as const).map((band) => (
+              <label key={band} className="cr-mix">
+                <span>
+                  <b>{band === 'low' ? 'LOW' : band === 'mid' ? 'MID' : 'HIGH'}</b>
+                  <em>{mix[band] > 0 ? '+' : ''}{mix[band]} dB</em>
+                </span>
+                <input
+                  type="range"
+                  min={-18}
+                  max={6}
+                  step={0.5}
+                  value={mix[band]}
+                  onChange={(event) => setMix((current) => ({ ...current, [band]: Number(event.target.value) }))}
+                />
+              </label>
+            ))}
+            <button type="button" className="cr-mixreset" onClick={() => setMix({ low: 2, mid: 0, high: -6 })}>
+              {t('Ripristina mix bilanciato', 'Reset balanced mix')}
+            </button>
+          </div>
           <p className="cr-eyebrow">{t('Parametri effettivi · organismo + funzione + condizione', 'Effective parameters · organism + function + condition')}</p>
           <div className="cr-sliders">
             {CREATURE_PARAMETERS.map((spec) => (

@@ -33,6 +33,12 @@ export class CreatureAudition {
   private noiseFilter: BiquadFilterNode | null = null
   private wave: PeriodicWave | null = null
   private waveKey = ''
+  private lowShelf: BiquadFilterNode | null = null
+  private midPeak: BiquadFilterNode | null = null
+  private highShelf: BiquadFilterNode | null = null
+  private autoGain: GainNode | null = null
+  private autoVolumeTimer: number | null = null
+  private autoVolumeEnabled = false
   private recordDest: MediaStreamAudioDestinationNode | null = null
   private drumTimer: number | null = null
   private drumStep = 0
@@ -42,6 +48,36 @@ export class CreatureAudition {
 
   get isPlaying(): boolean {
     return this.playing
+  }
+
+  /** User-controlled spectral mix, in dB (LOW / MID / HIGH). */
+  setMix(mix: { low: number; mid: number; high: number }): void {
+    if (!this.context) return
+    const now = this.context.currentTime
+    this.lowShelf?.gain.setTargetAtTime(mix.low, now, 0.15)
+    this.midPeak?.gain.setTargetAtTime(mix.mid, now, 0.15)
+    this.highShelf?.gain.setTargetAtTime(mix.high, now, 0.15)
+  }
+
+  /** Automatic mode: more varied loudness swells, irregular in time. */
+  setAutoVolume(enabled: boolean): void {
+    this.autoVolumeEnabled = enabled
+    if (this.autoVolumeTimer !== null) window.clearTimeout(this.autoVolumeTimer)
+    this.autoVolumeTimer = null
+    this.scheduleAutoVolume()
+  }
+
+  private scheduleAutoVolume(): void {
+    if (!this.playing || !this.context || !this.autoGain) return
+    const context = this.context
+    const enabled = this.autoVolumeEnabled
+    const low = enabled ? 0.35 : 0.78
+    const high = enabled ? 1 : 0.98
+    const target = low + Math.random() * (high - low)
+    this.autoGain.gain.setTargetAtTime(target, context.currentTime, 0.8 + Math.random() * 2.2)
+    document.documentElement.dataset.creatureAutoGain = target.toFixed(2)
+    const interval = enabled ? 1200 + Math.random() * 2200 : 7000 + Math.random() * 9000
+    this.autoVolumeTimer = window.setTimeout(() => this.scheduleAutoVolume(), interval)
   }
 
   /** Audio stream for session recording (post master gain). */
@@ -68,12 +104,23 @@ export class CreatureAudition {
     lowShelf.type = 'lowshelf'
     lowShelf.frequency.value = MIX_BALANCE.lowShelfHz
     lowShelf.gain.value = MIX_BALANCE.lowShelfDb
+    const midPeak = context.createBiquadFilter()
+    midPeak.type = 'peaking'
+    midPeak.frequency.value = 1000
+    midPeak.Q.value = 0.9
+    midPeak.gain.value = 0
     const highShelf = context.createBiquadFilter()
     highShelf.type = 'highshelf'
     highShelf.frequency.value = MIX_BALANCE.highShelfHz
     highShelf.gain.value = MIX_BALANCE.highShelfDb
-    master.connect(lowShelf).connect(highShelf).connect(compressor)
+    const autoGain = context.createGain()
+    autoGain.gain.value = 1
+    master.connect(lowShelf).connect(midPeak).connect(highShelf).connect(autoGain).connect(compressor)
     compressor.connect(context.destination)
+    this.lowShelf = lowShelf
+    this.midPeak = midPeak
+    this.highShelf = highShelf
+    this.autoGain = autoGain
 
     const filter = context.createBiquadFilter()
     filter.type = 'lowpass'
@@ -329,6 +376,8 @@ export class CreatureAudition {
     if (this.clusterTimer !== null) window.clearTimeout(this.clusterTimer)
     if (this.spectralTimer !== null) window.clearInterval(this.spectralTimer)
     if (this.wanderTimer !== null) window.clearTimeout(this.wanderTimer)
+    if (this.autoVolumeTimer !== null) window.clearTimeout(this.autoVolumeTimer)
+    this.autoVolumeTimer = null
     this.spectralTimer = null
     this.wanderTimer = null
     this.stopAllPatches()
@@ -376,6 +425,10 @@ export class CreatureAudition {
     this.noiseFilter = null
     this.wave = null
     this.waveKey = ''
+    this.lowShelf = null
+    this.midPeak = null
+    this.highShelf = null
+    this.autoGain = null
     this.recordDest = null
     this.breathLfo = null
     this.breathDepth = null
