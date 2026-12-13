@@ -53,8 +53,9 @@ interface SpaceProps {
   lastDisrupt?: { zone: HumanFunctionZone; id: number } | null
   onDisrupt?: (zone: HumanFunctionZone) => void
   onStreetDisrupt?: (label: string) => void
-  onPatch?: (seed: number) => void
-  onLoopPatch?: (seed: number) => void
+  onPatch?: (seed: number, closed: boolean) => void
+  onLoopPatch?: (seed: number, closed: boolean) => void
+  onProliferate?: () => void
   onClearPatches?: () => void
 }
 
@@ -73,14 +74,16 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
   const [streetPreset, setStreetPreset] = useState<StreetPreset>('human')
   const [events, setEvents] = useState<string[]>([])
   const [patchMode, setPatchMode] = useState(false)
-  const [lines, setLines] = useState<Array<{ id: number; x1: number; y1: number; x2: number; y2: number }>>([])
-  const [drawing, setDrawing] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null)
+  const [lines, setLines] = useState<Array<{ id: number; points: Array<[number, number]>; closed: boolean; seed: number }>>([])
+  const [drawing, setDrawing] = useState<Array<[number, number]> | null>(null)
+  const [clones, setClones] = useState<Record<string, number>>({})
+  const [extraCars, setExtraCars] = useState(0)
   const [loopOn, setLoopOn] = useState(false)
   const [gestureCount, setGestureCount] = useState(0)
   const [loopTick, setLoopTick] = useState(0)
   const [disruptTick, setDisruptTick] = useState(0)
   const patchCounter = useRef(0)
-  const gesturesRef = useRef<Array<{ kind: 'disrupt'; zone: HumanFunctionZone } | { kind: 'street'; label: string } | { kind: 'patch'; seed: number }>>([])
+  const gesturesRef = useRef<Array<{ kind: 'disrupt'; zone: HumanFunctionZone } | { kind: 'street'; label: string } | { kind: 'patch'; seed: number; closed: boolean }>>([])
   const loopIndex = useRef(0)
   const callbacks = useRef({ onDisrupt: space.onDisrupt, onStreetDisrupt: space.onStreetDisrupt, onLoopPatch: space.onLoopPatch })
   callbacks.current = { onDisrupt: space.onDisrupt, onStreetDisrupt: space.onStreetDisrupt, onLoopPatch: space.onLoopPatch }
@@ -98,21 +101,28 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
   const layout = HABITAT_LAYOUTS.find((item) => item.id === space.layoutId) ?? HABITAT_LAYOUTS[0]!
   const garden = GARDEN_REFERENCES.find((item) => item.id === space.gardenId) ?? GARDEN_REFERENCES[0]!
 
+  const closeRef = useRef(onClose)
+  const clearPatchesRef = useRef(space.onClearPatches)
+  closeRef.current = onClose
+  clearPatchesRef.current = space.onClearPatches
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape') closeRef.current()
     }
     window.addEventListener('keydown', onKey)
     document.body.classList.add('cr-space-open')
     return () => {
       window.removeEventListener('keydown', onKey)
       document.body.classList.remove('cr-space-open')
-      space.onClearPatches?.()
+      clearPatchesRef.current?.()
     }
-  }, [onClose, space.onClearPatches])
+  }, [])
 
   const handleDisrupt = (zone: HumanFunctionZone): void => {
     space.onDisrupt?.(zone)
+    space.onProliferate?.()
+    setClones((previous) => ({ ...previous, [zone]: Math.min(6, (previous[zone] ?? 0) + 1) }))
     setDisruptTick((value) => value + 1)
     recordGesture({ kind: 'disrupt', zone })
     setEvents((previous) => [`DISRUPT · ${HABITAT_ORGANS[zone].metaphor.en}`, ...previous].slice(0, 3))
@@ -133,26 +143,39 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
 
   const handleStreet = (label: string): void => {
     space.onStreetDisrupt?.(label)
+    space.onProliferate?.()
+    setExtraCars((value) => Math.min(12, value + 1))
     setDisruptTick((value) => value + 1)
     recordGesture({ kind: 'street', label })
     setEvents((previous) => [`DISRUPT · MG Road · ${label}`, ...previous].slice(0, 3))
   }
 
   const finishPatch = (): void => {
-    if (!drawing) return
-    const dx = drawing.x2 - drawing.x1
-    const dy = drawing.y2 - drawing.y1
-    if (Math.hypot(dx, dy) < 14) {
+    if (!drawing || drawing.length < 3) {
       setDrawing(null)
       return
     }
+    const first = drawing[0]!
+    const last = drawing[drawing.length - 1]!
+    let length = 0
+    for (let i = 1; i < drawing.length; i++) {
+      length += Math.hypot(drawing[i]![0] - drawing[i - 1]![0], drawing[i]![1] - drawing[i - 1]![1])
+    }
+    if (length < 12) {
+      setDrawing(null)
+      return
+    }
+    const closed = Math.hypot(last[0] - first[0], last[1] - first[1]) < 5 && drawing.length >= 8
     patchCounter.current += 1
     const id = patchCounter.current
-    setLines((previous) => [...previous, { id, ...drawing }])
-    setEvents((previous) => [`PATCH ${String(id).padStart(2, '0')} · ${t('suono continuo', 'continuous tone')}`, ...previous].slice(0, 3))
+    setLines((previous) => [...previous, { id, points: drawing, closed, seed: Date.now() + id }])
+    setEvents((previous) => [
+      `${closed ? 'RITMO' : 'SOLO'} ${String(id).padStart(2, '0')} · ${closed ? t('pattern ritmico', 'rhythmic pattern') : t('suono continuo', 'continuous tone')}`,
+      ...previous,
+    ].slice(0, 3))
     const seed = Date.now() + id
-    space.onPatch?.(seed)
-    recordGesture({ kind: 'patch', seed })
+    space.onPatch?.(seed, closed)
+    recordGesture({ kind: 'patch', seed, closed })
     setDrawing(null)
   }
 
@@ -186,8 +209,8 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
         callbacks.current.onStreetDisrupt?.(gesture.label)
         setEvents((previous) => [`LOOP · MG Road · ${gesture.label}`, ...previous].slice(0, 3))
       } else {
-        callbacks.current.onLoopPatch?.(gesture.seed)
-        setEvents((previous) => [`LOOP · PATCH`, ...previous].slice(0, 3))
+        callbacks.current.onLoopPatch?.(gesture.seed, gesture.closed)
+        setEvents((previous) => [`LOOP · ${gesture.closed ? 'RITMO' : 'PATCH'}`, ...previous].slice(0, 3))
       }
       setLoopTick((value) => value + 1)
     }, interval)
@@ -227,6 +250,7 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
               complexity={complexity}
               disruptLevel={space.disruptLevel ?? 0}
               disruptTick={disruptTick}
+              clones={clones}
               onDisrupt={handleDisrupt}
             />
           ) : (
@@ -238,6 +262,7 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
               complexity={complexity}
               conditionId={space.conditionId}
               disruptTick={disruptTick}
+              extraCars={extraCars}
               onInterfere={handleStreet}
             />
           )}
@@ -265,33 +290,37 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
         </Canvas>
 
         <svg className={`hsp3d-lines${loopOn ? ' is-looping' : ''}`} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" data-tick={loopTick}>
-          {lines.map((line, index) => (
-            <line
-              key={line.id}
-              x1={line.x1}
-              y1={line.y1}
-              x2={line.x2}
-              y2={line.y2}
-              stroke={palette.accents[index % palette.accents.length]}
-              strokeWidth="0.55"
-              strokeDasharray="1.4 0.7"
-            />
-          ))}
-          {lines.map((line, index) => (
-            <text
-              key={`label-${line.id}`}
-              x={(line.x1 + line.x2) / 2}
-              y={(line.y1 + line.y2) / 2}
-              fill={palette.accents[index % palette.accents.length]}
-              fontSize="1.6"
-              textAnchor="middle"
-              style={{ fontFamily: 'IBM Plex Mono, monospace', letterSpacing: '0.2px' }}
-            >
-              SOLO {String(line.id).padStart(2, '0')}
-            </text>
-          ))}
+          {lines.map((patch, index) => {
+            const points = patch.points.map(([x, y]) => `${x},${y}`).join(' ')
+            const color = palette.accents[index % palette.accents.length]!
+            const mid = patch.points[Math.floor(patch.points.length / 2)]!
+            return (
+              <g key={patch.id}>
+                {patch.closed ? (
+                  <polygon points={points} fill={`${color}22`} stroke={color} strokeWidth="0.55" />
+                ) : (
+                  <polyline points={points} fill="none" stroke={color} strokeWidth="0.55" strokeDasharray="1.4 0.7" />
+                )}
+                <text
+                  x={mid[0]}
+                  y={mid[1]}
+                  fill={color}
+                  fontSize="1.6"
+                  textAnchor="middle"
+                  style={{ fontFamily: 'IBM Plex Mono, monospace', letterSpacing: '0.2px' }}
+                >
+                  {patch.closed ? `RITMO ${String(patch.id).padStart(2, '0')}` : `SOLO ${String(patch.id).padStart(2, '0')}`}
+                </text>
+              </g>
+            )
+          })}
           {drawing ? (
-            <line x1={drawing.x1} y1={drawing.y1} x2={drawing.x2} y2={drawing.y2} stroke={palette.accents[0]} strokeWidth="0.55" />
+            <polyline
+              points={drawing.map(([x, y]) => `${x},${y}`).join(' ')}
+              fill="none"
+              stroke={palette.accents[0]}
+              strokeWidth="0.55"
+            />
           ) : null}
         </svg>
         {patchMode ? (
@@ -302,14 +331,16 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
               const x = ((event.clientX - rect.left) / rect.width) * 100
               const y = ((event.clientY - rect.top) / rect.height) * 100
               event.currentTarget.setPointerCapture(event.pointerId)
-              setDrawing({ x1: x, y1: y, x2: x, y2: y })
+              setDrawing([[x, y]])
             }}
             onPointerMove={(event) => {
               if (!drawing) return
               const rect = event.currentTarget.getBoundingClientRect()
               const x = ((event.clientX - rect.left) / rect.width) * 100
               const y = ((event.clientY - rect.top) / rect.height) * 100
-              setDrawing({ ...drawing, x2: x, y2: y })
+              const lastPoint = drawing[drawing.length - 1]
+              if (lastPoint && Math.hypot(lastPoint[0] - x, lastPoint[1] - y) < 0.8) return
+              setDrawing([...drawing, [x, y]])
             }}
             onPointerUp={finishPatch}
             onPointerCancel={() => setDrawing(null)}
@@ -337,6 +368,9 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
               <ul className="hsp3d-events">
                 {events.length === 0 ? <li>{t('Clicca un organo: evento disruptive', 'Click an organ: disruptive event')}</li> : events.map((event, index) => <li key={`${event}-${index}`}>{event}</li>)}
               </ul>
+              <p className="hsp3d-small" data-proliferation>
+                {t('proliferazione', 'proliferation')} {Object.values(clones).reduce((sum, value) => sum + value, 0)}
+              </p>
             </>
           ) : (
             <>
@@ -356,6 +390,9 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
               <ul className="hsp3d-events">
                 {events.length === 0 ? <li>{t('Clicca strada o veicoli: glitch disruptive', 'Click street or vehicles: disruptive glitch')}</li> : events.map((event, index) => <li key={`${event}-${index}`}>{event}</li>)}
               </ul>
+              <p className="hsp3d-small" data-proliferation>
+                {t('auto proliferate', 'proliferated cars')} +{extraCars}
+              </p>
             </>
           )}
         </div>
@@ -430,6 +467,7 @@ function HabitatScene({
   complexity,
   disruptLevel,
   disruptTick,
+  clones,
   onDisrupt,
 }: {
   mapping: CreatureMapping
@@ -444,6 +482,7 @@ function HabitatScene({
   complexity: number
   disruptLevel: number
   disruptTick: number
+  clones: Record<string, number>
   onDisrupt: (zone: HumanFunctionZone) => void
 }) {
   const house = useRef<THREE.Group>(null)
@@ -499,6 +538,7 @@ function HabitatScene({
           form={habitatOrganForm(zone.id, organismId, parameters, mapping)}
           disruptLevel={disruptLevel}
           disruptTick={disruptTick}
+          clones={clones[zone.id] ?? 0}
           onDisrupt={onDisrupt}
         />
       ))}
@@ -530,6 +570,7 @@ function OrganChamber({
   form,
   disruptLevel,
   disruptTick,
+  clones,
   onDisrupt,
 }: {
   zone: { id: HumanFunctionZone; label: { it: string; en: string }; functionId: LivingFunctionId }
@@ -542,6 +583,7 @@ function OrganChamber({
   form: HabitatOrganForm
   disruptLevel: number
   disruptTick: number
+  clones: number
   onDisrupt: (zone: HumanFunctionZone) => void
 }) {
   const group = useRef<THREE.Group>(null)
@@ -608,6 +650,16 @@ function OrganChamber({
       <group ref={organWrap}>
         <OrganicOrgan form={morphForm} palette={palette} active={active} conditionId={conditionId} pulse={pulse} disruptLevel={disruptLevel} />
       </group>
+      {Array.from({ length: clones }, (_, i) => {
+        const angle = (i / Math.max(1, clones)) * Math.PI * 2 + 0.4
+        const radius = 1.05 + (i % 3) * 0.18
+        return (
+          <mesh key={`clone-${i}`} position={[Math.cos(angle) * radius, 0.18 + (i % 2) * 0.08, Math.sin(angle) * radius]}>
+            <icosahedronGeometry args={[0.1 + (i % 3) * 0.03, 0]} />
+            <meshBasicMaterial color={palette.accents[i % palette.accents.length]} wireframe={i % 2 === 0} />
+          </mesh>
+        )
+      })}
       {conditionId === 'crisis' && active ? (
         <mesh position={[0, 0.2, 0]}>
           <icosahedronGeometry args={[0.9, 1]} />
@@ -937,6 +989,7 @@ function StreetScene({
   complexity,
   conditionId,
   disruptTick,
+  extraCars,
   onInterfere,
 }: {
   mapping: CreatureMapping
@@ -946,6 +999,7 @@ function StreetScene({
   complexity: number
   conditionId: ConditionId | null
   disruptTick: number
+  extraCars: number
   onInterfere: (label: string) => void
 }) {
   const roadRef = useRef<THREE.Group>(null)
@@ -954,7 +1008,7 @@ function StreetScene({
   const vehicles = useMemo<Vehicle[]>(() => {
     const list: Vehicle[] = []
     const types: Vehicle['type'][] = ['bus', 'auto', 'car', 'scooter']
-    for (let i = 0; i < profile.vehicles; i++) {
+    for (let i = 0; i < profile.vehicles + extraCars; i++) {
       const type = types[i % 4]!
       list.push({
         type,
@@ -965,7 +1019,7 @@ function StreetScene({
       })
     }
     return list
-  }, [profile.vehicles])
+  }, [profile.vehicles, extraCars])
 
   // Disruptive events make the vehicles morph into one another.
   useEffect(() => {

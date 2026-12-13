@@ -287,7 +287,7 @@ export function CreatureView() {
     audition.current?.disrupt(level)
   }
 
-  const startPatch = async (seed: number): Promise<void> => {
+  const startPatch = async (seed: number, closed = false): Promise<void> => {
     if (!audition.current || !playing) {
       try {
         const engine = audition.current ?? new CreatureAudition()
@@ -300,16 +300,25 @@ export function CreatureView() {
         return
       }
     }
-    audition.current?.startPatch(seed)
+    if (closed) audition.current?.startPattern(seed, seed)
+    else audition.current?.startPatch(seed)
   }
 
   const clearPatches = (): void => {
     audition.current?.stopAllPatches()
   }
 
-  const loopPatch = (seed: number): void => {
+  const loopPatch = (seed: number, closed = false): void => {
+    if (closed) {
+      audition.current?.restartPattern(seed)
+      return
+    }
     audition.current?.stopPatch(seed)
-    void startPatch(seed)
+    void startPatch(seed, false)
+  }
+
+  const proliferate = (): void => {
+    audition.current?.spawn()
   }
 
   const closeSpace = (): void => {
@@ -814,8 +823,9 @@ export function CreatureView() {
           lastDisrupt={lastDisrupt}
           onDisrupt={triggerDisrupt}
           onStreetDisrupt={triggerStreetDisrupt}
-          onPatch={(seed) => void startPatch(seed)}
-          onLoopPatch={(seed) => loopPatch(seed)}
+          onPatch={(seed, closed) => void startPatch(seed, closed)}
+          onLoopPatch={(seed, closed) => loopPatch(seed, closed)}
+          onProliferate={proliferate}
           onClearPatches={clearPatches}
           onClose={closeSpace}
         />

@@ -24,6 +24,7 @@ export class CreatureAudition {
   private currentAccentRate = 0
   private currentClusterRate = 0
   private patches = new Map<number, { osc: OscillatorNode; gain: GainNode; timer: number }>()
+  private patterns = new Map<number, { steps: Uint8Array; notes: Float32Array; offset: number }>()
   private spectralOscs: OscillatorNode[] = []
   private spectralGains: GainNode[] = []
   private spectralTimer: number | null = null
@@ -291,6 +292,58 @@ export class CreatureAudition {
   }
 
   /**
+   * A closed drawn shape becomes a recognisable rhythmic pattern layered over
+   * the base drumming: a 16-step microtonal loop generated from its seed.
+   */
+  startPattern(id: number, seed: number): void {
+    if (!this.playing || !this.context || !this.musicGain || !this.mapping) return
+    const rng = mulberry32(seed)
+    const steps = new Uint8Array(16)
+    const notes = new Float32Array(16)
+    for (let i = 0; i < 16; i++) {
+      const roll = rng()
+      steps[i] = roll < 0.5 ? 1 + Math.floor(rng() * 3) : 0
+      notes[i] = rng()
+    }
+    this.patterns.set(id, { steps, notes, offset: Math.floor(rng() * 16) })
+    document.documentElement.dataset.creaturePatterns = String(this.patterns.size)
+  }
+
+  stopPattern(id: number): void {
+    this.patterns.delete(id)
+    document.documentElement.dataset.creaturePatterns = String(this.patterns.size)
+  }
+
+  restartPattern(id: number): void {
+    const pattern = this.patterns.get(id)
+    if (!pattern) return
+    this.patterns.delete(id)
+    this.startPattern(id, Date.now())
+  }
+
+  spawn(): void {
+    if (!this.playing || !this.context || !this.musicGain || !this.mapping) return
+    const context = this.context
+    const now = context.currentTime
+    const tuning = this.mapping.tuningCents
+    for (let i = 0; i < 2; i++) {
+      const cents = tuning[Math.floor(Math.random() * Math.max(1, tuning.length))] ?? 0
+      const hz = this.mapping.baseHz * (2 + i) * 2 ** (cents / 1200)
+      const osc = context.createOscillator()
+      const gain = context.createGain()
+      osc.type = 'sine'
+      osc.frequency.setValueAtTime(hz * 0.8, now + i * 0.05)
+      osc.frequency.exponentialRampToValueAtTime(hz * 1.6, now + i * 0.05 + 0.12)
+      gain.gain.setValueAtTime(0.0001, now + i * 0.05)
+      gain.gain.linearRampToValueAtTime(0.02, now + i * 0.05 + 0.01)
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.05 + 0.16)
+      osc.connect(gain).connect(this.musicGain)
+      osc.start(now + i * 0.05)
+      osc.stop(now + i * 0.05 + 0.2)
+    }
+  }
+
+  /**
    * A drawn line between two objects becomes a continuous microtonal voice,
    * its pitch drifting randomly and continuously until the line is cleared.
    */
@@ -335,6 +388,8 @@ export class CreatureAudition {
 
   stopAllPatches(): void {
     for (const id of [...this.patches.keys()]) this.stopPatch(id)
+    this.patterns.clear()
+    document.documentElement.dataset.creaturePatterns = '0'
   }
 
   update(mapping: CreatureSoundMapping): void {
@@ -531,6 +586,7 @@ export class CreatureAudition {
     this.drumStep += 1
     const level = mapping.drumIntensity
     const regularity = mapping.drumRegularity
+    this.playPatterns()
     document.documentElement.dataset.creatureDrums = regularity > 0.65 ? 'stable' : regularity < 0.35 ? 'deconstructed' : 'mixed'
 
     // Minimal-techno pauses at high EDM: a whole bar without drums.
@@ -575,6 +631,37 @@ export class CreatureAudition {
     if (mapping.clap > 0.35 && (step === 4 || step === 12)) this.clap(level * 0.5)
     if (mapping.offbeatBass > 0.45 && (step === 2 || step === 6 || step === 10 || step === 14)) this.offbeatBass(level * mapping.offbeatBass)
     if (step === 14 && Math.random() < mapping.variation * 0.4) this.glitchSnare(level * 0.4)
+  }
+
+  private playPatterns(): void {
+    if (!this.context || !this.mapping || !this.musicGain) return
+    const context = this.context
+    const musicGain = this.musicGain
+    const step = this.drumStep % 16
+    this.patterns.forEach((pattern) => {
+      const index = (step + pattern.offset) % 16
+      const strength = pattern.steps[index] ?? 0
+      if (strength === 0) return
+      const now = context.currentTime
+      const tuning = this.mapping!.tuningCents
+      const cents = tuning[Math.floor(pattern.notes[index]! * tuning.length)] ?? 0
+      const octave = 2 + Math.floor(pattern.notes[index]! * 3)
+      const hz = this.mapping!.baseHz * octave * 2 ** (cents / 1200)
+      const osc = context.createOscillator()
+      const gain = context.createGain()
+      const filter = context.createBiquadFilter()
+      filter.type = 'bandpass'
+      filter.frequency.value = 1800 + pattern.notes[index]! * 2600
+      filter.Q.value = 2.5
+      osc.type = 'triangle'
+      osc.frequency.value = hz
+      gain.gain.setValueAtTime(0.0001, now)
+      gain.gain.linearRampToValueAtTime(0.008 + strength * 0.006, now + 0.004)
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.05 + strength * 0.03)
+      osc.connect(filter).connect(gain).connect(musicGain)
+      osc.start(now)
+      osc.stop(now + 0.12)
+    })
   }
 
   private scheduleAccent(): void {
@@ -627,7 +714,7 @@ export class CreatureAudition {
         gain.gain.setValueAtTime(0.0001, now)
         gain.gain.linearRampToValueAtTime(0.012 + this.mapping.stab * 0.03, now + 0.004)
         gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.05 + Math.random() * 0.05)
-        osc.connect(filter).connect(gain).connect(this.musicGain)
+        osc.connect(filter).connect(gain).connect(this.musicGain!)
         osc.start(now)
         osc.stop(now + 0.12)
       }, delay)
@@ -736,5 +823,16 @@ export class CreatureAudition {
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.09)
     source.connect(band).connect(gain).connect(this.master ?? context.destination)
     source.start(now)
+  }
+}
+
+function mulberry32(seed: number): () => number {
+  let state = seed >>> 0
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0
+    let t = state
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
 }

@@ -91,3 +91,14 @@ Rigenerazione o Alleanza genera un **evento disruptive**.
   fantasy-organiche (pod, teardrop, tendrili) e **mor fano l'uno nell'altro** (shrink, cambio
   forma, ritorno); anche gli organi dell'habitat cambiano texture/organismo con un gesto di
   shrink/grow, così l'idea di abitare muta con gli eventi.
+
+## Forme chiuse = pattern; proliferazione
+
+- **Se il disegno si chiude**, la linea diventa un **pattern ritmico** riconoscibile: un loop
+  di 16 passi microtonali generato dal seed della forma, sovrapposto al drumming base. Le forme
+  chiuse sono disegnate come poligoni con etichetta `RITMO nn`; le linee aperte restano `SOLO nn`.
+  *Pulisci* ferma pattern e toni; Loop li riattiva.
+- **Click su organi o auto = proliferazione**: gli organi generano copie più piccole attorno a
+  sé (fino a 6 per dimensione), le auto di MG Road si moltiplicano fino a +12; ognuna è ispirata
+  alla creatura (palette, forme, timbro). Il click suona uno “spawn” microtonale e la disruption
+  trasforma la musica insieme alla proliferazione.
