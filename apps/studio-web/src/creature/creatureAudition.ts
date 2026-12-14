@@ -1,6 +1,7 @@
 import type { CreatureSoundMapping } from '@aura-spec/creature'
 import { DRUM_BOOST_GAIN, MIX_BANDS, PATCH_SOLO_GAIN, spectralGainWeight, type MixGains } from './mixBalance'
 import { generatePercussivePattern, type PercussionStyle } from '@aura-spec/creature'
+import { HouseSong } from './houseSong'
 
 const MAX_VOICES = 8
 
@@ -41,6 +42,8 @@ export class CreatureAudition {
   private autoGain: GainNode | null = null
   private patchBus: GainNode | null = null
   private drumBus: GainNode | null = null
+  private house: HouseSong | null = null
+  private houseActive = false
   private autoVolumeTimer: number | null = null
   private autoVolumeEnabled = false
   private recordDest: MediaStreamAudioDestinationNode | null = null
@@ -52,6 +55,34 @@ export class CreatureAudition {
 
   get isPlaying(): boolean {
     return this.playing
+  }
+
+  /** Formal HOUSE song from SYNTAGMA AcidJazz when closed shapes cover >50%. */
+  async setHouseMode(active: boolean): Promise<void> {
+    if (!active) {
+      this.house?.stop()
+      this.house = null
+      document.documentElement.dataset.creatureHouse = 'off'
+      if (this.houseActive) {
+        this.houseActive = false
+        if (this.mapping) this.apply(this.mapping)
+      }
+      return
+    }
+    if (!this.playing || !this.context || !this.drumBus || !this.musicGain || this.houseActive) return
+    try {
+      const song = new HouseSong(this.context, this.drumBus, this.musicGain)
+      await song.load()
+      if (!this.playing) return
+      song.start()
+      this.house = song
+      this.houseActive = true
+      document.documentElement.dataset.creatureHouse = 'on'
+      if (this.mapping) this.apply(this.mapping)
+    } catch (error) {
+      document.documentElement.dataset.creatureHouse = 'error'
+      console.warn('[CreatureAudition] house mode unavailable', error)
+    }
   }
 
   /** User-controlled spectral mix, in dB (LOW / MID / HIGH). */
@@ -547,7 +578,7 @@ export class CreatureAudition {
       const gain = this.voiceGains[index]
       // Stable drones (sleeping) fade in and hold; busy bodies move faster.
       const smooth = mapping.droneStability > 0.7 ? 2.4 : 0.6
-      gain?.gain.setTargetAtTime(active ? 0.16 / mapping.voiceCount : 0, now, smooth)
+      gain?.gain.setTargetAtTime(active ? (this.houseActive ? 0.03 : 0.16) / mapping.voiceCount : 0, now, smooth)
     })
     const filterSmooth = mapping.droneStability > 0.7 ? 2.0 : 0.6
     this.filter.frequency.setTargetAtTime(450 + mapping.drumIntensity * 900 + mapping.voiceCount * 60, now, filterSmooth)
@@ -578,7 +609,7 @@ export class CreatureAudition {
       const ratio = 2 + (index % 5) + (index % 2 === 0 ? 0 : 0.5)
       if (active) osc.frequency.setTargetAtTime(mapping.baseHz * ratio * 2 ** (cents / 1200), now, 0.5)
       const gain = this.spectralGains[index]
-      gain?.gain.setTargetAtTime(active ? (0.003 + mapping.spectral * 0.012) * spectralGainWeight(index) : 0, now, 0.8)
+      gain?.gain.setTargetAtTime(active && !this.houseActive ? (0.003 + mapping.spectral * 0.012) * spectralGainWeight(index) : 0, now, 0.8)
     })
   }
 
@@ -615,7 +646,7 @@ export class CreatureAudition {
   }
 
   private stepDrums(): void {
-    if (!this.context || !this.mapping) return
+    if (!this.context || !this.mapping || this.houseActive) return
     const mapping = this.mapping
     const step = this.drumStep % 16
     const bar = Math.floor(this.drumStep / 16)
@@ -688,7 +719,7 @@ export class CreatureAudition {
   }
 
   private playPatterns(): void {
-    if (!this.context || !this.mapping || !this.musicGain) return
+    if (!this.context || !this.mapping || !this.musicGain || this.houseActive) return
     const context = this.context
     const musicGain = this.drumBus ?? this.musicGain
     const mapping = this.mapping

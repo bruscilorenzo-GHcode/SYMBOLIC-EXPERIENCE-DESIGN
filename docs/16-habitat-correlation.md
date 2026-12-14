@@ -144,3 +144,16 @@ sono percussivi e si sommano al groove.
   (ife ramificate), Corallo (polipi), Medusa (campana e tentacoli), Physarum (vena), Stormo
   (uccelli), Fiume (nastri), Lichen (crosta), Batterio (bacilli). Le parti si muovono con
   animazioni CSS rudimentali e la danza accelera con BPM/energia/stab i pattern percussivi.
+
+## Collisioni, boarding e HOUSE MODE
+
+- **Collisioni**: quando un organo dell'habitat o un'auto/forma mobile viene toccato da una
+  linea o da una superficie chiusa disegnata, si trasforma in una **forma astratta** (icosaedro
+  + anelli wireframe per gli organi; forma astratta per i veicoli), con suono di disruption.
+- **Umano in strada**: il primo veicolo che passa vicino al punto dell'umano lo fa **salire a
+  bordo**; la figura viene agganciata alla forma mobile e viaggia con lei (`BOARDING`).
+- **HOUSE MODE**: se la superficie coperta dalle forme chiuse supera il **50% dello schermo**
+  (campionamento a griglia), la musica diventa una **song HOUSE formale** costruita dagli stem
+  **ASF Acid Jazz di SYNTAGMA** (Drums, Bass, Hammond, Rhodes copiati in `public/styles/AcidJazz`),
+  a 124 BPM con arrangiamento a 16 battute (intro, groove, break, groove). Uscendo dallo stato o
+  sotto il 50% si torna alla musica della creatura.

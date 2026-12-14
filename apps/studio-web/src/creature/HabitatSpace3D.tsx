@@ -57,6 +57,7 @@ interface SpaceProps {
   onPatch?: (seed: number, closed: boolean) => void
   onLoopPatch?: (seed: number, closed: boolean) => void
   onProliferate?: () => void
+  onClosedCoverage?: (fraction: number) => void
   onClearPatches?: () => void
 }
 
@@ -78,12 +79,16 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
   const [lines, setLines] = useState<Array<{ id: number; points: Array<[number, number]>; closed: boolean; seed: number }>>([])
   const [drawing, setDrawing] = useState<Array<[number, number]> | null>(null)
   const [clones, setClones] = useState<Record<string, number>>({})
+  const [abstractZones, setAbstractZones] = useState<Record<string, number>>({})
+  const [coverage, setCoverage] = useState(0)
   const [extraCars, setExtraCars] = useState(0)
   const [loopOn, setLoopOn] = useState(false)
   const [gestureCount, setGestureCount] = useState(0)
   const [loopTick, setLoopTick] = useState(0)
   const [disruptTick, setDisruptTick] = useState(0)
   const patchCounter = useRef(0)
+  const patchesRef = useRef<Array<{ points: Array<[number, number]>; closed: boolean }>>([])
+  patchesRef.current = lines
   const gesturesRef = useRef<Array<{ kind: 'disrupt'; zone: HumanFunctionZone } | { kind: 'street'; label: string } | { kind: 'patch'; seed: number; closed: boolean }>>([])
   const loopIndex = useRef(0)
   const callbacks = useRef({ onDisrupt: space.onDisrupt, onStreetDisrupt: space.onStreetDisrupt, onLoopPatch: space.onLoopPatch })
@@ -130,6 +135,22 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
     setDisruptTick((value) => value + 1)
     recordGesture({ kind: 'disrupt', zone })
     setEvents((previous) => [`DISRUPT · ${HABITAT_ORGANS[zone].metaphor.en}`, ...previous].slice(0, 3))
+  }
+
+  const handleCollision = (target: 'organ' | 'vehicle' | 'human', zone?: HumanFunctionZone): void => {
+    if (target === 'organ' && zone) {
+      setAbstractZones((previous) => ({ ...previous, [zone]: (previous[zone] ?? 0) + 1 }))
+      space.onDisrupt?.(zone)
+      space.onProliferate?.()
+      setEvents((previous) => [`COLLISION · ${HABITAT_ORGANS[zone].metaphor.en} → ${t('forma astratta', 'abstract form')}`, ...previous].slice(0, 3))
+    } else if (target === 'vehicle') {
+      space.onStreetDisrupt?.('collision')
+      space.onProliferate?.()
+      setEvents((previous) => [`COLLISION · MG Road → ${t('forma astratta', 'abstract form')}`, ...previous].slice(0, 3))
+    } else {
+      space.onStreetDisrupt?.('human')
+      setEvents((previous) => [`BOARDING · ${t('l’umano sale a bordo', 'the human boards the moving form')}`, ...previous].slice(0, 3))
+    }
   }
 
   const switchVariant = (next: Variant): void => {
@@ -193,6 +214,41 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
     space.onClearPatches?.()
   }
 
+  // Closed surfaces coverage: >50% of the screen turns the music into HOUSE.
+  useEffect(() => {
+    const closed = lines.filter((patch) => patch.closed)
+    let fraction = 0
+    if (closed.length > 0) {
+      const NX = 24
+      const NY = 16
+      let covered = 0
+      for (let ix = 0; ix < NX; ix++) {
+        for (let iy = 0; iy < NY; iy++) {
+          const px = ((ix + 0.5) / NX) * 100
+          const py = ((iy + 0.5) / NY) * 100
+          let inside = false
+          for (const patch of closed) {
+            let hit = false
+            const pts = patch.points
+            for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+              const [xi, yi] = pts[i]!
+              const [xj, yj] = pts[j]!
+              if (yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi || 1e-6) + xi) hit = !hit
+            }
+            if (hit) {
+              inside = true
+              break
+            }
+          }
+          if (inside) covered += 1
+        }
+      }
+      fraction = covered / (NX * NY)
+    }
+    setCoverage(fraction)
+    space.onClosedCoverage?.(fraction)
+  }, [lines, space.onClosedCoverage])
+
   // Loop: replay the recorded gestures, one every two beats. Each replay is a
   // new random glitch (the disruption engine is always different), so the
   // interference evolves with the autonomous organism.
@@ -255,6 +311,9 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
               disruptLevel={space.disruptLevel ?? 0}
               disruptTick={disruptTick}
               clones={clones}
+              abstractZones={abstractZones}
+              patchesRef={patchesRef}
+              onCollide={handleCollision}
               onDisrupt={handleDisrupt}
             />
           ) : (
@@ -267,6 +326,8 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
               conditionId={space.conditionId}
               disruptTick={disruptTick}
               extraCars={extraCars}
+              patchesRef={patchesRef}
+              onCollide={handleCollision}
               onInterfere={handleStreet}
             />
           )}
@@ -402,6 +463,9 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
               <p className="hsp3d-small" data-proliferation>
                 {t('proliferazione', 'proliferation')} {Object.values(clones).reduce((sum, value) => sum + value, 0)}
               </p>
+              <p className="hsp3d-small" data-house>
+                {t('superfici chiuse', 'closed surfaces')} {Math.round(coverage * 100)}%{coverage > 0.5 ? ' · HOUSE MODE' : ''}
+              </p>
             </>
           ) : (
             <>
@@ -423,6 +487,9 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
               </ul>
               <p className="hsp3d-small" data-proliferation>
                 {t('auto proliferate', 'proliferated cars')} +{extraCars}
+              </p>
+              <p className="hsp3d-small" data-house>
+                {t('superfici chiuse', 'closed surfaces')} {Math.round(coverage * 100)}%{coverage > 0.5 ? ' · HOUSE MODE' : ''}
               </p>
             </>
           )}
@@ -499,6 +566,9 @@ function HabitatScene({
   disruptLevel,
   disruptTick,
   clones,
+  abstractZones,
+  patchesRef,
+  onCollide,
   onDisrupt,
 }: {
   mapping: CreatureMapping
@@ -514,12 +584,33 @@ function HabitatScene({
   disruptLevel: number
   disruptTick: number
   clones: Record<string, number>
+  abstractZones: Record<string, number>
+  patchesRef: React.MutableRefObject<Array<{ points: Array<[number, number]>; closed: boolean }>>
+  onCollide: (target: 'organ' | 'vehicle' | 'human', zone?: HumanFunctionZone) => void
   onDisrupt: (zone: HumanFunctionZone) => void
 }) {
   const house = useRef<THREE.Group>(null)
+  const camera = useThree((state) => state.camera)
+  const collideCooldown = useRef<Record<string, number>>({})
   const shake = useRef(0)
   const pulse = useRef(0)
   const bpm = mapping.sound.tempoBpm
+
+  useFrame(() => {
+    const patches = patchesRef.current
+    if (patches.length === 0) return
+    const now = performance.now()
+    for (const zone of HUMAN_FUNCTION_ZONES) {
+      const [x, z] = ROOM_POS[zone.id]
+      const projected = new THREE.Vector3(x, 0.5, z).project(camera)
+      const px = (projected.x * 0.5 + 0.5) * 100
+      const py = (-projected.y * 0.5 + 0.5) * 100
+      if (hitsPatches(px, py, patches) && (!collideCooldown.current[zone.id] || now - collideCooldown.current[zone.id] > 1500)) {
+        collideCooldown.current[zone.id] = now
+        onCollide('organ', zone.id)
+      }
+    }
+  })
 
   useFrame((_, delta) => {
     pulse.current += delta * (bpm / 60)
@@ -570,6 +661,7 @@ function HabitatScene({
           disruptLevel={disruptLevel}
           disruptTick={disruptTick}
           clones={clones[zone.id] ?? 0}
+          abstractLevel={abstractZones[zone.id] ?? 0}
           energy={mapping.sound.energy}
           onDisrupt={onDisrupt}
         />
@@ -605,6 +697,7 @@ function OrganChamber({
   disruptLevel,
   disruptTick,
   clones,
+  abstractLevel,
   energy,
   onDisrupt,
 }: {
@@ -619,6 +712,7 @@ function OrganChamber({
   disruptLevel: number
   disruptTick: number
   clones: number
+  abstractLevel: number
   energy: number
   onDisrupt: (zone: HumanFunctionZone) => void
 }) {
@@ -689,9 +783,13 @@ function OrganChamber({
         <ringGeometry args={[1.26 + vitality * 0.06, 1.32 + vitality * 0.06, 28]} />
         <meshBasicMaterial color={active ? palette.accents[0] : palette.accents[1]} transparent opacity={0.7} />
       </mesh>
-      <group ref={organWrap}>
-        <OrganicOrgan form={morphForm} palette={palette} active={active} conditionId={conditionId} pulse={pulse} disruptLevel={disruptLevel} energy={energy} />
-      </group>
+      {abstractLevel > 0 ? (
+        <AbstractOrgan level={abstractLevel} palette={palette} pulse={pulse} />
+      ) : (
+        <group ref={organWrap}>
+          <OrganicOrgan form={morphForm} palette={palette} active={active} conditionId={conditionId} pulse={pulse} disruptLevel={disruptLevel} energy={energy} />
+        </group>
+      )}
       {clones > 0 ? (
         <group ref={clonesRef}>
           {Array.from({ length: clones }, (_, i) => {
@@ -712,6 +810,41 @@ function OrganChamber({
           <meshBasicMaterial color={palette.accents[0]} wireframe transparent opacity={0.35} />
         </mesh>
       ) : null}
+    </group>
+  )
+}
+
+function AbstractOrgan({
+  level,
+  palette,
+  pulse,
+}: {
+  level: number
+  palette: CreaturePalette
+  pulse: React.MutableRefObject<number>
+}) {
+  const group = useRef<THREE.Group>(null)
+  useFrame((state, delta) => {
+    if (!group.current) return
+    const beat = Math.pow((Math.sin(pulse.current * Math.PI * 2) + 1) / 2, 3)
+    group.current.rotation.x += delta * (0.25 + level * 0.05)
+    group.current.rotation.y += delta * (0.35 + beat * 0.8)
+    group.current.scale.setScalar(0.75 + Math.min(0.45, level * 0.07) + beat * 0.12)
+  })
+  return (
+    <group ref={group} position={[0, 0.15, 0]}>
+      <mesh>
+        <icosahedronGeometry args={[0.55, 1]} />
+        <meshBasicMaterial color={palette.accents[0]} wireframe />
+      </mesh>
+      <mesh rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[0.72, 0.035, 4, 20]} />
+        <meshBasicMaterial color={palette.human} transparent opacity={0.8} />
+      </mesh>
+      <mesh rotation={[0, Math.PI / 2, 0]}>
+        <torusGeometry args={[0.9, 0.02, 4, 18]} />
+        <meshBasicMaterial color={palette.accents[1]} transparent opacity={0.7} />
+      </mesh>
     </group>
   )
 }
@@ -1183,6 +1316,8 @@ function StreetScene({
   conditionId,
   disruptTick,
   extraCars,
+  patchesRef,
+  onCollide,
   onInterfere,
 }: {
   mapping: CreatureMapping
@@ -1193,10 +1328,16 @@ function StreetScene({
   conditionId: ConditionId | null
   disruptTick: number
   extraCars: number
+  patchesRef: React.MutableRefObject<Array<{ points: Array<[number, number]>; closed: boolean }>>
+  onCollide: (target: 'organ' | 'vehicle' | 'human', zone?: HumanFunctionZone) => void
   onInterfere: (label: string) => void
 }) {
   const roadRef = useRef<THREE.Group>(null)
+  const camera = useThree((state) => state.camera)
   const [types, setTypes] = useState<Vehicle['type'][]>([])
+  const [abstractVehicles, setAbstractVehicles] = useState<Set<number>>(new Set())
+  const boardedRef = useRef<number | null>(null)
+  const collideCooldown = useRef<Record<number, number>>({})
   const human = useRef<THREE.Group>(null)
   const vehicles = useMemo<Vehicle[]>(() => {
     const list: Vehicle[] = []
@@ -1234,8 +1375,53 @@ function StreetScene({
         child.position.set(laneX(vehicle.lane) + weave, 0, vehicle.z)
       })
     }
-    if (human.current) {
+    if (human.current && boardedRef.current === null) {
       human.current.rotation.y = Math.sin(t * (0.2 + complexity * 0.4)) * 0.5
+    }
+
+    // Collisions with the drawn lines / closed surfaces → abstract forms.
+    const patches = patchesRef.current
+    if (patches.length > 0) {
+      const now = performance.now()
+      vehicles.forEach((vehicle, index) => {
+        if (collideCooldown.current[index] && now - collideCooldown.current[index] < 1400) return
+        const wx = laneX(vehicle.lane)
+        const projected = new THREE.Vector3(wx, 0.5, vehicle.z).project(camera)
+        const px = (projected.x * 0.5 + 0.5) * 100
+        const py = (-projected.y * 0.5 + 0.5) * 100
+        if (!hitsPatches(px, py, patches)) return
+        collideCooldown.current[index] = now
+        setTypes((previous) => {
+          const next = [...previous]
+          next[index] = (['bus', 'auto', 'car', 'scooter'] as Vehicle['type'][])[Math.floor(Math.random() * 4)]!
+          return next
+        })
+        setAbstractVehicles((previous) => {
+          const next = new Set(previous)
+          if (next.has(index)) next.delete(index)
+          else next.add(index)
+          return next
+        })
+        onCollide('vehicle')
+      })
+    }
+
+    // The human in the street boards the first moving form that passes by.
+    if (boardedRef.current === null) {
+      const hit = vehicles.findIndex(
+        (vehicle) => Math.abs(vehicle.z) < 1.4 && Math.abs(laneX(vehicle.lane)) < 3,
+      )
+      if (hit >= 0) {
+        boardedRef.current = hit
+        onCollide('human')
+      }
+    }
+    if (boardedRef.current !== null && human.current) {
+      const vehicle = vehicles[boardedRef.current]
+      const laneXValue = vehicle ? laneX(vehicle.lane) : 0
+      const targetZ = vehicle ? vehicle.z : 0
+      human.current.position.lerp(new THREE.Vector3(laneXValue, 0.5, targetZ), 0.2)
+      human.current.rotation.y = vehicle && vehicle.lane % 2 === 0 ? 0 : Math.PI
     }
   })
 
@@ -1323,7 +1509,12 @@ function StreetScene({
               onInterfere(vehicle.type)
             }}
           >
-            <Vehicle type={types[i] ?? vehicle.type} palette={palette} conditionId={conditionId} />
+            <Vehicle
+              type={types[i] ?? vehicle.type}
+              abstract={abstractVehicles.has(i)}
+              palette={palette}
+              conditionId={conditionId}
+            />
           </group>
         ))}
       </group>
@@ -1419,7 +1610,17 @@ function laneX(lane: number): number {
   return [-2.2, -0.7, 0.7, 2.2][lane] ?? 0
 }
 
-function Vehicle({ type, palette, conditionId }: { type: Vehicle['type']; palette: CreaturePalette; conditionId: ConditionId | null }) {
+function Vehicle({
+  type,
+  abstract = false,
+  palette,
+  conditionId,
+}: {
+  type: Vehicle['type']
+  abstract?: boolean
+  palette: CreaturePalette
+  conditionId: ConditionId | null
+}) {
   const [displayed, setDisplayed] = useState<Vehicle['type']>(type)
   const [phase, setPhase] = useState<'idle' | 'shrink' | 'grow'>('idle')
   const group = useRef<THREE.Group>(null)
@@ -1454,7 +1655,22 @@ function Vehicle({ type, palette, conditionId }: { type: Vehicle['type']; palett
 
   return (
     <group ref={group}>
-      {displayed === 'bus' ? (
+      {abstract ? (
+        <group>
+          <mesh rotation={[0.4, 0.3, 0]}>
+            <icosahedronGeometry args={[0.55, 1]} />
+            <meshBasicMaterial color={glow} wireframe />
+          </mesh>
+          <mesh rotation={[Math.PI / 2, 0, 0]}>
+            <torusGeometry args={[0.68, 0.035, 4, 18]} />
+            <meshBasicMaterial color={alternateColor(color, palette)} />
+          </mesh>
+          <mesh>
+            <sphereGeometry args={[0.22, 8, 6]} />
+            <meshBasicMaterial color={color} transparent opacity={0.7} />
+          </mesh>
+        </group>
+      ) : displayed === 'bus' ? (
         <group>
           <mesh scale={[1.25, 0.55, 2.6]}>
             <sphereGeometry args={[0.5, 10, 8]} />
@@ -1545,6 +1761,10 @@ function Vehicle({ type, palette, conditionId }: { type: Vehicle['type']; palett
       ) : null}
     </group>
   )
+}
+
+function alternateColor(color: string, palette: CreaturePalette): string {
+  return palette.accents.find((accent) => accent !== color) ?? palette.accents[0] ?? color
 }
 
 function HumanFigure({ palette }: { palette: CreaturePalette }) {
@@ -1707,4 +1927,45 @@ function CameraRig({
     }
   })
   return null
+}
+
+function pointInPolygon(x: number, y: number, points: Array<[number, number]>): boolean {
+  let inside = false
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const [xi, yi] = points[i]!
+    const [xj, yj] = points[j]!
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi || 1e-6) + xi) inside = !inside
+  }
+  return inside
+}
+
+function nearPolyline(x: number, y: number, points: Array<[number, number]>, threshold: number): boolean {
+  for (let i = 1; i < points.length; i++) {
+    const [x1, y1] = points[i - 1]!
+    const [x2, y2] = points[i]!
+    const dx = x2 - x1
+    const dy = y2 - y1
+    const len2 = dx * dx + dy * dy || 1
+    const t = Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / len2))
+    const cx = x1 + t * dx
+    const cy = y1 + t * dy
+    if (Math.hypot(x - cx, y - cy) <= threshold) return true
+  }
+  return false
+}
+
+function hitsPatches(
+  px: number,
+  py: number,
+  patches: Array<{ points: Array<[number, number]>; closed: boolean }>,
+): boolean {
+  for (const patch of patches) {
+    if (patch.closed) {
+      if (pointInPolygon(px, py, patch.points)) return true
+      if (nearPolyline(px, py, patch.points, 1.6)) return true
+    } else if (nearPolyline(px, py, patch.points, 1.8)) {
+      return true
+    }
+  }
+  return false
 }

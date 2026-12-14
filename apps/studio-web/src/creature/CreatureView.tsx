@@ -100,6 +100,7 @@ export function CreatureView() {
   const [evoT, setEvoT] = useState(0)
   const [recording, setRecording] = useState(false)
   const [recordSeconds, setRecordSeconds] = useState(0)
+  const [closedCoverage, setClosedCoverage] = useState(0)
   const [mix, setMix] = useState<{ low: number; mid: number; high: number }>(() => {
     const defaults = { ...MIX_BANDS.defaultGains }
     try {
@@ -218,6 +219,7 @@ export function CreatureView() {
         await engine.start(evolved)
         engine.setMix(mix)
         engine.setAutoVolume(evolving || autoCycle)
+        void engine.setHouseMode(closedCoverage > 0.5)
         setPlaying(true)
       } catch {
         return
@@ -305,6 +307,7 @@ export function CreatureView() {
         await engine.start(evolved)
         engine.setMix(mix)
         engine.setAutoVolume(evolving || autoCycle)
+        void engine.setHouseMode(closedCoverage > 0.5)
         setPlaying(true)
       } catch {
         return
@@ -333,6 +336,8 @@ export function CreatureView() {
 
   const closeSpace = (): void => {
     clearPatches()
+    setClosedCoverage(0)
+    void audition.current?.setHouseMode(false)
     setSpaceOpen(false)
   }
 
@@ -359,6 +364,11 @@ export function CreatureView() {
   useEffect(() => {
     audition.current?.setAutoVolume(evolving || autoCycle)
   }, [evolving, autoCycle])
+
+  const houseMode = closedCoverage > 0.5
+  useEffect(() => {
+    if (playing) void audition.current?.setHouseMode(houseMode)
+  }, [houseMode, playing])
 
   // Smooth morph whenever the living function changes.
   useEffect(() => {
@@ -426,6 +436,7 @@ export function CreatureView() {
       await engine.start(evolved)
       engine.setMix(mix)
       engine.setAutoVolume(evolving || autoCycle)
+      void engine.setHouseMode(closedCoverage > 0.5)
       setPlaying(true)
     } catch {
       setPlaying(false)
@@ -840,6 +851,7 @@ export function CreatureView() {
           onPatch={(seed, closed) => void startPatch(seed, closed)}
           onLoopPatch={(seed, closed) => loopPatch(seed, closed)}
           onProliferate={proliferate}
+          onClosedCoverage={setClosedCoverage}
           onClearPatches={clearPatches}
           onClose={closeSpace}
         />
