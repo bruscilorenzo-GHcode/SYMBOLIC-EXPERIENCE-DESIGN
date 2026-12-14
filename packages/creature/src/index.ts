@@ -1483,3 +1483,91 @@ export function evolvedSoundMapping(
     accentRate: round(clamp01(mapping.sound.accentRate * 0.6 + variation.accentBias * 0.4), 3),
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Per-creature habitat modules                                        */
+/* ------------------------------------------------------------------ */
+
+export interface CreatureModuleKit {
+  label: Bi
+  modules: Bi[]
+}
+
+export const CREATURE_MODULES: Record<OrganismId, CreatureModuleKit> = {
+  embryo: {
+    label: { it: 'Moduli embrionali', en: 'Embryonic modules' },
+    modules: [
+      { it: 'Blastomeri', en: 'Blastomeres' },
+      { it: 'Vescicole', en: 'Vesicles' },
+      { it: 'Membrane', en: 'Membranes' },
+    ],
+  },
+  mycelium: {
+    label: { it: 'Moduli miceliali', en: 'Mycelial modules' },
+    modules: [
+      { it: 'Ife', en: 'Hyphae' },
+      { it: 'Nodi', en: 'Nodes' },
+      { it: 'Rizomorfi', en: 'Rhizomorphs' },
+    ],
+  },
+  coral: {
+    label: { it: 'Moduli corallini', en: 'Coral modules' },
+    modules: [
+      { it: 'Polipi', en: 'Polyps' },
+      { it: 'Calici', en: 'Calices' },
+      { it: 'Scheletri', en: 'Skeletons' },
+    ],
+  },
+  jellyfish: {
+    label: { it: 'Moduli a medusa', en: 'Jellyfish modules' },
+    modules: [
+      { it: 'Campane', en: 'Bells' },
+      { it: 'Tentacoli', en: 'Tentacles' },
+      { it: 'Pulsazioni', en: 'Pulsations' },
+    ],
+  },
+  physarum: {
+    label: { it: 'Moduli a rete', en: 'Network modules' },
+    modules: [
+      { it: 'Vene', en: 'Veins' },
+      { it: 'Nodi', en: 'Nodes' },
+      { it: 'Flussi', en: 'Flows' },
+    ],
+  },
+  flock: {
+    label: { it: 'Moduli di stormo', en: 'Flock modules' },
+    modules: [
+      { it: 'Uccelli', en: 'Birds' },
+      { it: 'Correnti', en: 'Currents' },
+      { it: 'Vortici', en: 'Vortices' },
+    ],
+  },
+  river: {
+    label: { it: 'Moduli fluviali', en: 'River modules' },
+    modules: [
+      { it: 'Nastri', en: 'Ribbons' },
+      { it: 'Gorghi', en: 'Pools' },
+      { it: 'Rive', en: 'Banks' },
+    ],
+  },
+  lichen: {
+    label: { it: 'Moduli lichenici', en: 'Lichen modules' },
+    modules: [
+      { it: 'Crosta', en: 'Crust' },
+      { it: 'Simbianti', en: 'Symbionts' },
+      { it: 'Margini', en: 'Edges' },
+    ],
+  },
+  bacterium: {
+    label: { it: 'Moduli batterici', en: 'Bacterial modules' },
+    modules: [
+      { it: 'Bacilli', en: 'Bacilli' },
+      { it: 'Capsule', en: 'Capsules' },
+      { it: 'Flagelli', en: 'Flagella' },
+    ],
+  },
+}
+
+export function creatureModules(organismId: OrganismId): CreatureModuleKit {
+  return CREATURE_MODULES[organismId] ?? CREATURE_MODULES.embryo
+}

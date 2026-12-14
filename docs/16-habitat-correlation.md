@@ -121,3 +121,17 @@ Anche a EDM massimo il kick non è un banale quattro quarti: pattern sincopati c
 battuta (`[0,3,8,11]`, `[0,6,10]`, `[0,4,11,14]`, …), ghost kick occasionali, hat alternate,
 clap spostati, pause minimal. A EDM minimo il drumming è decostruito-glitch. I loop disegnati
 sono percussivi e si sommano al groove.
+
+## Habitat che suona, moduli per creatura, danza nello spazio nero
+
+- **Elementi abitativi in movimento**: organi, cloni, membrana interna, kit di moduli e luci
+  pulsano sul beat (BPM/energia), ruotano e si dilatano con la musica; non sono più statici.
+- **Moduli propri per creatura** (`CREATURE_MODULES`): Blastomeri/Vescicole/Membrane (Embrione),
+  Ife/Nodi/Rizomorfi (Micelio), Polipi/Calici/Scheletri (Corallo), Campane/Tentacoli/Pulsazioni
+  (Medusa), Vene/Nodi/Flussi (Physarum), Uccelli/Correnti/Vortici (Stormo), Nastri/Gorghi/Rive
+  (Fiume), Crosta/Simbianti/Margini (Lichene), Bacilli/Capsule/Flagelli (Batterio). Ogni kit ha
+  geometrie dedicate attorno agli organi ed è elencato nel HUD.
+- **Loop ritmici = spazio nero con la creatura che danza**: un disegno chiuso diventa una
+  superficie nera; dentro appare una piccola figura-creatura animata (CSS) la cui velocità segue
+  BPM, energia e stab. La sua danza accelera i pattern percussivi (ghost hit e flam extra) e la
+  musica continua a mutare intorno a lei. Etichetta `RITMO nn · DANZA`.

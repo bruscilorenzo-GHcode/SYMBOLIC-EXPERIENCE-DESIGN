@@ -1186,3 +1186,22 @@ body.cr-space-open {
   text-transform: uppercase;
   cursor: pointer;
 }
+
+.hsp3d-dancer {
+  animation-name: hsp-dance;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+  transform-box: fill-box;
+  transform-origin: center;
+  filter: drop-shadow(0 0 2px currentColor);
+}
+
+@keyframes hsp-dance {
+  0% {
+    transform: translate(calc(var(--dx) * -1), calc(var(--dy) * -1)) rotate(-18deg) scale(0.82);
+  }
+  100% {
+    transform: translate(var(--dx), var(--dy)) rotate(18deg) scale(1.16);
+  }
+}

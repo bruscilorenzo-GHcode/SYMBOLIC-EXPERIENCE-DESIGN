@@ -22,6 +22,8 @@ import {
   creatureComplexity,
   ORGANISM_SYNTH,
   organismSynth,
+  CREATURE_MODULES,
+  creatureModules,
   parameterTuning,
   generatePercussivePattern,
   creatureMapping,
@@ -615,5 +617,18 @@ describe('parameters drive intervals and percussion', () => {
     const count = (pattern: typeof sparse): number => pattern.instruments.filter((value) => value > 0).length
     expect(count(dense)).toBeGreaterThan(count(sparse))
     expect(dense.instruments.some((value) => value === 1)).toBe(true)
+  })
+})
+
+describe('per-creature habitat modules', () => {
+  it('gives every creature its own named modules', () => {
+    const names = new Set<string>()
+    for (const organism of CREATURE_ORGANISMS) {
+      const kit = creatureModules(organism.id)
+      expect(kit.modules.length).toBeGreaterThanOrEqual(3)
+      names.add(kit.label.en)
+    }
+    expect(names.size).toBe(CREATURE_ORGANISMS.length)
+    expect(CREATURE_MODULES.bacterium.modules[0]!.en).not.toBe(CREATURE_MODULES.coral.modules[0]!.en)
   })
 })

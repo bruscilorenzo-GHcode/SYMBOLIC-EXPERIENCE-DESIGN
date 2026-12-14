@@ -21,6 +21,7 @@ import {
   HABITAT_LAYOUTS,
   HABITAT_ORGANS,
   HUMAN_FUNCTION_ZONES,
+  creatureModules,
   ORGANISM_TEXTURES,
   STREET_CONTEXT,
   creatureComplexity,
@@ -98,6 +99,9 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
   const complexity = useMemo(() => creatureComplexity(space.parameters, space.mapping), [space.parameters, space.mapping])
   const profile = useMemo(() => streetProfile(space.mapping, space.mobility), [space.mapping, space.mobility])
   const t = (it: string, en: string): string => (space.lang === 'it' ? it : en)
+  const beatSeconds = 60 / Math.max(40, space.mapping.sound.tempoBpm)
+  const danceSpeed = 1 + space.mapping.sound.energy * 0.9 + space.mapping.sound.stab * 0.7
+  const danceDuration = Math.max(0.28, (beatSeconds * 1.5) / danceSpeed)
   const layout = HABITAT_LAYOUTS.find((item) => item.id === space.layoutId) ?? HABITAT_LAYOUTS[0]!
   const garden = GARDEN_REFERENCES.find((item) => item.id === space.gardenId) ?? GARDEN_REFERENCES[0]!
 
@@ -294,10 +298,39 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
             const points = patch.points.map(([x, y]) => `${x},${y}`).join(' ')
             const color = palette.accents[index % palette.accents.length]!
             const mid = patch.points[Math.floor(patch.points.length / 2)]!
+            const xs = patch.points.map(([x]) => x)
+            const ys = patch.points.map(([, y]) => y)
+            const minX = Math.min(...xs)
+            const maxX = Math.max(...xs)
+            const minY = Math.min(...ys)
+            const maxY = Math.max(...ys)
+            const cx = (minX + maxX) / 2
+            const cy = (minY + maxY) / 2
+            const dx = Math.max(0.8, (maxX - minX) * 0.22)
+            const dy = Math.max(0.8, (maxY - minY) * 0.22)
             return (
               <g key={patch.id}>
                 {patch.closed ? (
-                  <polygon points={points} fill={`${color}22`} stroke={color} strokeWidth="0.55" />
+                  <>
+                    <polygon points={points} fill="#020205" stroke={color} strokeWidth="0.55" opacity="0.94" />
+                    <g transform={`translate(${cx} ${cy})`}>
+                      <g
+                        className="hsp3d-dancer"
+                        style={{
+                          animationDuration: `${danceDuration}s`,
+                          ['--dx' as string]: `${dx}`,
+                          ['--dy' as string]: `${dy}`,
+                        }}
+                      >
+                        <ellipse rx="1.6" ry="2.2" fill={palette.human} opacity="0.92" />
+                        <circle cy="-2.9" r="1.1" fill={palette.human} />
+                        <line x1="-1.4" y1="-0.5" x2="-3.2" y2="1.2" stroke={color} strokeWidth="0.5" />
+                        <line x1="1.4" y1="-0.5" x2="3.2" y2="1.2" stroke={color} strokeWidth="0.5" />
+                        <line x1="-0.8" y1="2" x2="-2" y2="4" stroke={color} strokeWidth="0.5" />
+                        <line x1="0.8" y1="2" x2="2" y2="4" stroke={color} strokeWidth="0.5" />
+                      </g>
+                    </g>
+                  </>
                 ) : (
                   <polyline points={points} fill="none" stroke={color} strokeWidth="0.55" strokeDasharray="1.4 0.7" />
                 )}
@@ -309,7 +342,7 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
                   textAnchor="middle"
                   style={{ fontFamily: 'IBM Plex Mono, monospace', letterSpacing: '0.2px' }}
                 >
-                  {patch.closed ? `RITMO ${String(patch.id).padStart(2, '0')}` : `SOLO ${String(patch.id).padStart(2, '0')}`}
+                  {patch.closed ? `RITMO ${String(patch.id).padStart(2, '0')} · DANZA` : `SOLO ${String(patch.id).padStart(2, '0')}`}
                 </text>
               </g>
             )
@@ -364,6 +397,9 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
               </ul>
               <p className="hsp3d-small">
                 {t('complessità', 'complexity')} {Math.round(complexity * 100)}% · {space.mapping.sound.tempoBpm} BPM
+              </p>
+              <p className="hsp3d-small">
+                {t('moduli', 'modules')}: {creatureModules(space.organismId).modules.map((item) => (space.lang === 'it' ? item.it : item.en)).join(' · ')}
               </p>
               <ul className="hsp3d-events">
                 {events.length === 0 ? <li>{t('Clicca un organo: evento disruptive', 'Click an organ: disruptive event')}</li> : events.map((event, index) => <li key={`${event}-${index}`}>{event}</li>)}
@@ -539,11 +575,13 @@ function HabitatScene({
           disruptLevel={disruptLevel}
           disruptTick={disruptTick}
           clones={clones[zone.id] ?? 0}
+          energy={mapping.sound.energy}
           onDisrupt={onDisrupt}
         />
       ))}
 
       <CreatureInterior palette={palette} pulse={pulse} mapping={mapping} />
+      <CreatureModuleKit organismId={organismId} palette={palette} pulse={pulse} energy={mapping.sound.energy} />
       <Garden gardenId={gardenId} correlation={correlation.gardens[gardenId]} palette={palette} />
       <CreatureCore mapping={mapping} impact={impact} functionId={functionId} conditionId={conditionId} pulse={pulse} palette={palette} />
       <Modulor palette={palette} />
@@ -572,6 +610,7 @@ function OrganChamber({
   disruptLevel,
   disruptTick,
   clones,
+  energy,
   onDisrupt,
 }: {
   zone: { id: HumanFunctionZone; label: { it: string; en: string }; functionId: LivingFunctionId }
@@ -585,10 +624,12 @@ function OrganChamber({
   disruptLevel: number
   disruptTick: number
   clones: number
+  energy: number
   onDisrupt: (zone: HumanFunctionZone) => void
 }) {
   const group = useRef<THREE.Group>(null)
   const organWrap = useRef<THREE.Group>(null)
+  const clonesRef = useRef<THREE.Group>(null)
   const morphScale = useRef(1)
   const morphPhase = useRef<'idle' | 'shrink' | 'grow'>('idle')
   const [morph, setMorph] = useState(0)
@@ -613,6 +654,11 @@ function OrganChamber({
     }
     organWrap.current.scale.setScalar(morphScale.current)
     organWrap.current.rotation.y += delta * (morphPhase.current === 'idle' ? 0 : 3)
+    if (clonesRef.current) {
+      const beat = Math.pow((Math.sin(pulse.current * Math.PI * 2) + 1) / 2, 3)
+      clonesRef.current.rotation.y += delta * (0.4 + beat * 1.6 * (0.5 + energy))
+      clonesRef.current.scale.setScalar(1 + beat * 0.2 * (0.4 + energy))
+    }
   })
 
   const textures = Object.values(ORGANISM_TEXTURES)
@@ -649,18 +695,22 @@ function OrganChamber({
         <meshBasicMaterial color={active ? palette.accents[0] : palette.accents[1]} transparent opacity={0.7} />
       </mesh>
       <group ref={organWrap}>
-        <OrganicOrgan form={morphForm} palette={palette} active={active} conditionId={conditionId} pulse={pulse} disruptLevel={disruptLevel} />
+        <OrganicOrgan form={morphForm} palette={palette} active={active} conditionId={conditionId} pulse={pulse} disruptLevel={disruptLevel} energy={energy} />
       </group>
-      {Array.from({ length: clones }, (_, i) => {
-        const angle = (i / Math.max(1, clones)) * Math.PI * 2 + 0.4
-        const radius = 1.05 + (i % 3) * 0.18
-        return (
-          <mesh key={`clone-${i}`} position={[Math.cos(angle) * radius, 0.18 + (i % 2) * 0.08, Math.sin(angle) * radius]}>
-            <icosahedronGeometry args={[0.1 + (i % 3) * 0.03, 0]} />
-            <meshBasicMaterial color={palette.accents[i % palette.accents.length]} wireframe={i % 2 === 0} />
-          </mesh>
-        )
-      })}
+      {clones > 0 ? (
+        <group ref={clonesRef}>
+          {Array.from({ length: clones }, (_, i) => {
+            const angle = (i / Math.max(1, clones)) * Math.PI * 2 + 0.4
+            const radius = 1.05 + (i % 3) * 0.18
+            return (
+              <mesh key={`clone-${i}`} position={[Math.cos(angle) * radius, 0.18 + (i % 2) * 0.08, Math.sin(angle) * radius]}>
+                <icosahedronGeometry args={[0.1 + (i % 3) * 0.03, 0]} />
+                <meshBasicMaterial color={palette.accents[i % palette.accents.length]} wireframe={i % 2 === 0} />
+              </mesh>
+            )
+          })}
+        </group>
+      ) : null}
       {conditionId === 'crisis' && active ? (
         <mesh position={[0, 0.2, 0]}>
           <icosahedronGeometry args={[0.9, 1]} />
@@ -678,6 +728,7 @@ function OrganicOrgan({
   conditionId,
   pulse,
   disruptLevel,
+  energy,
 }: {
   form: HabitatOrganForm
   palette: CreaturePalette
@@ -685,6 +736,7 @@ function OrganicOrgan({
   conditionId: ConditionId | null
   pulse: React.MutableRefObject<number>
   disruptLevel: number
+  energy: number
 }) {
   const group = useRef<THREE.Group>(null)
   const rng = useMemo(() => mulberry32(form.seed), [form.seed])
@@ -720,10 +772,11 @@ function OrganicOrgan({
   useFrame((state, delta) => {
     if (!group.current) return
     const breath = (Math.sin(pulse.current * Math.PI * 2) + 1) / 2
-    group.current.scale.setScalar(0.85 + form.vigor * 0.3 + breath * 0.06 + disruptLevel * 0.12)
+    const beat = Math.pow(breath, 3)
+    group.current.scale.setScalar(0.85 + form.vigor * 0.3 + breath * 0.06 + beat * 0.16 * (0.4 + energy) + disruptLevel * 0.12)
     group.current.position.x = Math.sin(state.clock.elapsedTime * 40) * 0.04 * disruptLevel
     group.current.position.z = Math.cos(state.clock.elapsedTime * 37) * 0.04 * disruptLevel
-    group.current.rotation.y += delta * (0.08 + form.vigor * 0.22 + (conditionId === 'disruption' ? 0.4 : 0) + disruptLevel * 1.2)
+    group.current.rotation.y += delta * (0.08 + form.vigor * 0.22 + beat * 0.7 * (0.3 + energy) + (conditionId === 'disruption' ? 0.4 : 0) + disruptLevel * 1.2)
     group.current.children.forEach((child, i) => {
       if (child.name === 'daughter') {
         const angle = state.clock.elapsedTime * (0.25 + form.aperture) + i
@@ -896,8 +949,9 @@ function CreatureInterior({
   useFrame((state, delta) => {
     const breath = (Math.sin(pulse.current * Math.PI * 2) + 1) / 2
     if (shell.current) {
-      shell.current.scale.setScalar(1 + breath * 0.008)
-      shell.current.rotation.y += delta * 0.01
+      const beat = Math.pow(breath, 3)
+      shell.current.scale.setScalar(1 + breath * 0.008 + beat * 0.012 * (0.5 + mapping.sound.energy))
+      shell.current.rotation.y += delta * (0.01 + beat * 0.04)
     }
     if (cells.current) {
       cells.current.rotation.y += delta * (0.02 + mapping.space.density * 0.03)
@@ -935,6 +989,70 @@ function CreatureInterior({
         ))}
       </group>
       <pointLight color={palette.accents[0]} intensity={0.8} distance={18} />
+    </group>
+  )
+}
+
+function CreatureModuleKit({
+  organismId,
+  palette,
+  pulse,
+  energy,
+}: {
+  organismId: OrganismId
+  palette: CreaturePalette
+  pulse: React.MutableRefObject<number>
+  energy: number
+}) {
+  const group = useRef<THREE.Group>(null)
+  const items = useMemo(
+    () => Array.from({ length: 10 }, (_, i) => ({
+      angle: (i / 10) * Math.PI * 2,
+      radius: 3.4 + (i % 3) * 0.55,
+      height: 1.2 + (i % 4) * 0.45,
+      phase: i * 0.7,
+    })),
+    [],
+  )
+  useFrame((state, delta) => {
+    if (!group.current) return
+    const beat = Math.pow((Math.sin(pulse.current * Math.PI * 2) + 1) / 2, 3)
+    group.current.rotation.y += delta * (0.12 + beat * 0.7 * (0.4 + energy))
+    group.current.children.forEach((child, i) => {
+      child.position.y += Math.sin(state.clock.elapsedTime * 0.8 + i) * delta * 0.15
+      const target = 1 + beat * 0.18 * (0.4 + energy)
+      child.scale.setScalar(target)
+    })
+  })
+  return (
+    <group ref={group}>
+      {items.map((item, i) => {
+        const x = Math.cos(item.angle) * item.radius
+        const z = Math.sin(item.angle) * item.radius
+        const color = palette.accents[i % palette.accents.length]
+        const room = palette.rooms[i % palette.rooms.length]
+        return (
+          <group key={i} position={[x, item.height, z]}>
+            {organismId === 'embryo' ? (
+              <mesh><sphereGeometry args={[0.16, 8, 8]} /><meshBasicMaterial color={room} transparent opacity={0.8} /></mesh>
+            ) : organismId === 'mycelium' || organismId === 'physarum' ? (
+              <mesh rotation={[0.5, item.angle, 0.3]}><cylinderGeometry args={[0.02, 0.02, 1.4, 4]} /><meshBasicMaterial color={color} /></mesh>
+            ) : organismId === 'coral' ? (
+              <group><mesh position={[0, 0.2, 0]}><coneGeometry args={[0.16, 0.5, 5]} /><meshBasicMaterial color={room} /></mesh><mesh><cylinderGeometry args={[0.07, 0.09, 0.3, 5]} /><meshBasicMaterial color={color} /></mesh></group>
+            ) : organismId === 'jellyfish' ? (
+              <group><mesh><sphereGeometry args={[0.2, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2]} /><meshBasicMaterial color={room} transparent opacity={0.7} /></mesh><mesh position={[0, -0.35, 0]}><cylinderGeometry args={[0.015, 0.03, 0.7, 4]} /><meshBasicMaterial color={color} /></mesh></group>
+            ) : organismId === 'flock' ? (
+              <mesh rotation={[0.4, item.angle, 0]}><coneGeometry args={[0.1, 0.4, 3]} /><meshBasicMaterial color={color} /></mesh>
+            ) : organismId === 'river' ? (
+              <mesh rotation={[Math.PI / 2, 0, item.angle]}><torusGeometry args={[0.35, 0.03, 4, 12, Math.PI]} /><meshBasicMaterial color={room} /></mesh>
+            ) : organismId === 'lichen' ? (
+              <mesh scale={[1.5, 0.25, 1.5]}><sphereGeometry args={[0.2, 8, 6]} /><meshBasicMaterial color={room} wireframe /></mesh>
+            ) : (
+              <group rotation={[0, item.angle, 0]}><mesh><sphereGeometry args={[0.12, 8, 6]} /><meshBasicMaterial color={room} /></mesh><mesh position={[0, 0.28, 0]}><sphereGeometry args={[0.07, 6, 6]} /><meshBasicMaterial color={color} /></mesh></group>
+            )}
+          </group>
+        )
+      })}
     </group>
   )
 }

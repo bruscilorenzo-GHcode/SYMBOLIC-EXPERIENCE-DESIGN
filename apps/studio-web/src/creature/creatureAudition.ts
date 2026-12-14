@@ -678,7 +678,7 @@ export class CreatureAudition {
     const mapping = this.mapping
     const step = this.drumStep % 16
     const growth = mapping.variation
-    const ghostChance = 0.04 + mapping.stab * 0.15
+    const ghostChance = 0.04 + mapping.stab * 0.15 + this.patterns.size * 0.03
     this.patterns.forEach((pattern) => {
       const index = (step + pattern.offset) % 16
       const instrument = pattern.instruments[index] ?? 0
@@ -686,7 +686,7 @@ export class CreatureAudition {
       const now = context.currentTime
       const note = pattern.notes[index] ?? 0
       const cents = mapping.tuningCents[Math.floor(note * mapping.tuningCents.length)] ?? 0
-      const level = (0.55 + note * 0.25) * (0.7 + growth * 0.7)
+      const level = (0.55 + note * 0.25) * (0.7 + growth * 0.5 + mapping.energy * 0.3)
       if (instrument === 1) {
         const osc = context.createOscillator()
         const gain = context.createGain()
@@ -740,8 +740,13 @@ export class CreatureAudition {
         osc.start(now)
         osc.stop(now + 0.16)
       }
-      // growth lets the pattern breathe extra ghost hits
+      // growth and the dancing creature accelerate extra flams
       if (Math.random() < ghostChance) this.hat(0.3 * mapping.drumIntensity)
+      if (Math.random() < 0.08 + mapping.energy * 0.12) {
+        window.setTimeout(() => {
+          if (this.playing && this.mapping) this.hat(0.22 * this.mapping.drumIntensity)
+        }, 45)
+      }
     })
   }
 
