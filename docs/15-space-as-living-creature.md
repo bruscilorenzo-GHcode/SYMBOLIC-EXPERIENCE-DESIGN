@@ -215,3 +215,11 @@ rapidi e luminosi restano appannaggio dell'utente, come nella versione precedent
   metabolismo, kick dal polso, hat da simbiosi, snare/tom dall’irritabilità. La riproduzione
   scala gli accenti con la crescita live e aggiunge ghost hit in base al glitch. Verificato:
   crescita 0→1 porta densità 9→10 e tuning diverso.
+
+## Drumming sempre in evidenza
+
+Il drumming (kick, hat, clap, snare e percussioni dei loop disegnati) viaggia su un **bus
+dedicato a +3 dB** (`DRUM_BOOST_GAIN` = 1.4125) che **bypassa l’EQ spettrale di mix** e va
+dritto a volume automatico → master → compressore. Così resta almeno 3 dB sopra ogni altro
+timbro, anche con high-shelf a −6 dB e fader spettrali a zero; i testi melodici (linee
+aperte, patch, voci) restano sul bus musicale separato.

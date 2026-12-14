@@ -25,3 +25,7 @@ export function spectralGainWeight(index: number): number {
 /** Drawn patch lines are a soloist: +3 dB above the rest of the piece. */
 export const PATCH_SOLO_DB = 3
 export const PATCH_SOLO_GAIN = 10 ** (PATCH_SOLO_DB / 20)
+
+/** Base drumming sits at least +3 dB above every other timbre. */
+export const DRUM_BOOST_DB = 3
+export const DRUM_BOOST_GAIN = 10 ** (DRUM_BOOST_DB / 20)

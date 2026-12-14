@@ -1,5 +1,5 @@
 import type { CreatureSoundMapping } from '@aura-spec/creature'
-import { MIX_BANDS, PATCH_SOLO_GAIN, spectralGainWeight, type MixGains } from './mixBalance'
+import { DRUM_BOOST_GAIN, MIX_BANDS, PATCH_SOLO_GAIN, spectralGainWeight, type MixGains } from './mixBalance'
 import { generatePercussivePattern, type PercussionStyle } from '@aura-spec/creature'
 
 const MAX_VOICES = 8
@@ -40,6 +40,7 @@ export class CreatureAudition {
   private highGain: GainNode | null = null
   private autoGain: GainNode | null = null
   private patchBus: GainNode | null = null
+  private drumBus: GainNode | null = null
   private autoVolumeTimer: number | null = null
   private autoVolumeEnabled = false
   private recordDest: MediaStreamAudioDestinationNode | null = null
@@ -105,7 +106,13 @@ export class CreatureAudition {
     compressor.ratio.value = 4
     compressor.attack.value = 0.005
     compressor.release.value = 0.2
-    // Three-band split: each band has its own gain (0 = fully muted).
+    master.connect(compressor)
+    compressor.connect(context.destination)
+    const autoGain = context.createGain()
+    autoGain.gain.value = 1
+    autoGain.connect(master)
+
+    // Three-band split for the musical timbres (0 = band fully muted).
     const lowFilter = context.createBiquadFilter()
     lowFilter.type = 'lowpass'
     lowFilter.frequency.value = MIX_BANDS.lowCrossoverHz
@@ -128,15 +135,20 @@ export class CreatureAudition {
     midGain.gain.value = MIX_BANDS.defaultGains.mid
     const highGain = context.createGain()
     highGain.gain.value = MIX_BANDS.defaultGains.high
-    const merge = context.createGain()
-    merge.gain.value = 1
-    master.connect(lowFilter).connect(lowGain).connect(merge)
-    master.connect(midHigh).connect(midLow).connect(midGain).connect(merge)
-    master.connect(highFilter).connect(highGain).connect(merge)
-    const autoGain = context.createGain()
-    autoGain.gain.value = 1
-    merge.connect(autoGain).connect(compressor)
-    compressor.connect(context.destination)
+    const musicBus = context.createGain()
+    musicBus.gain.value = 1
+    lowFilter.connect(lowGain).connect(musicBus)
+    midHigh.connect(midLow).connect(midGain).connect(musicBus)
+    highFilter.connect(highGain).connect(musicBus)
+    musicBus.connect(autoGain)
+
+    // The drumming bypasses the mix EQ and sits +3 dB above every other
+    // timbre, so it always stays clearly audible.
+    const drumBus = context.createGain()
+    drumBus.gain.value = DRUM_BOOST_GAIN
+    drumBus.connect(autoGain)
+    this.drumBus = drumBus
+    document.documentElement.dataset.creatureDrumBoost = (20 * Math.log10(drumBus.gain.value)).toFixed(1)
     this.lowGain = lowGain
     this.midGain = midGain
     this.highGain = highGain
@@ -148,7 +160,10 @@ export class CreatureAudition {
     filter.Q.value = 1.1
     const musicGain = context.createGain()
     musicGain.gain.value = 1
-    filter.connect(musicGain).connect(master)
+    filter.connect(musicGain)
+    musicGain.connect(lowFilter)
+    musicGain.connect(midHigh)
+    musicGain.connect(highFilter)
     const patchBus = context.createGain()
     patchBus.gain.value = PATCH_SOLO_GAIN
     patchBus.connect(musicGain)
@@ -510,6 +525,7 @@ export class CreatureAudition {
     this.highGain = null
     this.autoGain = null
     this.patchBus = null
+    this.drumBus = null
     this.recordDest = null
     this.breathLfo = null
     this.breathDepth = null
@@ -674,7 +690,7 @@ export class CreatureAudition {
   private playPatterns(): void {
     if (!this.context || !this.mapping || !this.musicGain) return
     const context = this.context
-    const musicGain = this.musicGain
+    const musicGain = this.drumBus ?? this.musicGain
     const mapping = this.mapping
     const step = this.drumStep % 16
     const growth = mapping.variation
@@ -831,7 +847,7 @@ export class CreatureAudition {
     const now = context.currentTime
     gain.gain.setValueAtTime(level * 0.2, now)
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.08)
-    source.connect(band).connect(gain).connect(this.master ?? context.destination)
+    source.connect(band).connect(gain).connect(this.drumBus ?? this.master ?? context.destination)
     source.start(now)
   }
 
@@ -867,7 +883,7 @@ export class CreatureAudition {
     gain.gain.setValueAtTime(0.0001, now)
     gain.gain.linearRampToValueAtTime(0.22 * level, now + 0.006)
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22)
-    osc.connect(gain).connect(this.master ?? context.destination)
+    osc.connect(gain).connect(this.drumBus ?? this.master ?? context.destination)
     osc.start(now)
     osc.stop(now + 0.26)
     // Sidechain: the harmonic bus ducks under the kick.
@@ -893,7 +909,7 @@ export class CreatureAudition {
     const now = context.currentTime
     gain.gain.setValueAtTime(0.05 * level, now)
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.05)
-    source.connect(high).connect(gain).connect(this.master ?? context.destination)
+    source.connect(high).connect(gain).connect(this.drumBus ?? this.master ?? context.destination)
     source.start(now)
   }
 
@@ -913,7 +929,7 @@ export class CreatureAudition {
     const now = context.currentTime
     gain.gain.setValueAtTime(level * 0.18, now)
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.09)
-    source.connect(band).connect(gain).connect(this.master ?? context.destination)
+    source.connect(band).connect(gain).connect(this.drumBus ?? this.master ?? context.destination)
     source.start(now)
   }
 }
