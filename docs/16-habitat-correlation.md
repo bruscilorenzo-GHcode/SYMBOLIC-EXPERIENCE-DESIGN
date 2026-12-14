@@ -135,3 +135,12 @@ sono percussivi e si sommano al groove.
   superficie nera; dentro appare una piccola figura-creatura animata (CSS) la cui velocità segue
   BPM, energia e stab. La sua danza accelera i pattern percussivi (ghost hit e flam extra) e la
   musica continua a mutare intorno a lei. Etichetta `RITMO nn · DANZA`.
+
+## Loop chiusi solo ritmici, danza della creatura scelta
+
+- **Forme chiuse = solo ritmo**: kick, hat, snare e rim/tick di rumore; nessun tono melodico.
+  Le **melodie** restano esclusivamente le linee **aperte** (`SOLO nn`).
+- **Dentro lo spazio nero danza la creatura selezionata**: Embrione (blastomeri), Micelio
+  (ife ramificate), Corallo (polipi), Medusa (campana e tentacoli), Physarum (vena), Stormo
+  (uccelli), Fiume (nastri), Lichen (crosta), Batterio (bacilli). Le parti si muovono con
+  animazioni CSS rudimentali e la danza accelera con BPM/energia/stab i pattern percussivi.

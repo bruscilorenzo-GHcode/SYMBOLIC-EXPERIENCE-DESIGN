@@ -721,7 +721,8 @@ export class CreatureAudition {
         source.buffer = buffer
         const band = context.createBiquadFilter()
         band.type = 'bandpass'
-        band.frequency.value = 1200 + note * 2200 + cents
+        // percussive noise only: no pitched melodic content in closed loops
+        band.frequency.value = 1200 + note * 2400
         band.Q.value = 1.8
         const gain = context.createGain()
         gain.gain.setValueAtTime(0.035 * level, now)
@@ -729,16 +730,21 @@ export class CreatureAudition {
         source.connect(band).connect(gain).connect(musicGain)
         source.start(now)
       } else {
-        const osc = context.createOscillator()
+        // rim / tick: percussive band-passed noise, never a melodic tone
+        const buffer = context.createBuffer(1, Math.floor(context.sampleRate * 0.05), context.sampleRate)
+        const data = buffer.getChannelData(0)
+        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+        const source = context.createBufferSource()
+        source.buffer = buffer
+        const band = context.createBiquadFilter()
+        band.type = 'bandpass'
+        band.frequency.value = 1800 + note * 2600
+        band.Q.value = 3.2
         const gain = context.createGain()
-        osc.type = 'triangle'
-        osc.frequency.setValueAtTime(mapping.baseHz * 4 * 2 ** (cents / 1200), now)
-        gain.gain.setValueAtTime(0.0001, now)
-        gain.gain.linearRampToValueAtTime(0.03 * level, now + 0.004)
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.12)
-        osc.connect(gain).connect(musicGain)
-        osc.start(now)
-        osc.stop(now + 0.16)
+        gain.gain.setValueAtTime(0.026 * level, now)
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.045)
+        source.connect(band).connect(gain).connect(musicGain)
+        source.start(now)
       }
       // growth and the dancing creature accelerate extra flams
       if (Math.random() < ghostChance) this.hat(0.3 * mapping.drumIntensity)

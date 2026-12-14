@@ -1205,3 +1205,23 @@ body.cr-space-open {
     transform: translate(var(--dx), var(--dy)) rotate(18deg) scale(1.16);
   }
 }
+
+.hsp3d-dancer .part {
+  animation: hsp-part 0.8s ease-in-out infinite alternate;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.hsp3d-dancer .part:nth-child(2n) {
+  animation-duration: 0.65s;
+  animation-direction: alternate-reverse;
+}
+
+@keyframes hsp-part {
+  from {
+    transform: translateY(0.6px) scale(0.94);
+  }
+  to {
+    transform: translateY(-0.8px) scale(1.06);
+  }
+}

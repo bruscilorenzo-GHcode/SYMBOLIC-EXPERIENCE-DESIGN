@@ -322,12 +322,7 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
                           ['--dy' as string]: `${dy}`,
                         }}
                       >
-                        <ellipse rx="1.6" ry="2.2" fill={palette.human} opacity="0.92" />
-                        <circle cy="-2.9" r="1.1" fill={palette.human} />
-                        <line x1="-1.4" y1="-0.5" x2="-3.2" y2="1.2" stroke={color} strokeWidth="0.5" />
-                        <line x1="1.4" y1="-0.5" x2="3.2" y2="1.2" stroke={color} strokeWidth="0.5" />
-                        <line x1="-0.8" y1="2" x2="-2" y2="4" stroke={color} strokeWidth="0.5" />
-                        <line x1="0.8" y1="2" x2="2" y2="4" stroke={color} strokeWidth="0.5" />
+                        <DancerShape organismId={space.organismId} color={color} human={palette.human} />
                       </g>
                     </g>
                   </>
@@ -1573,6 +1568,90 @@ function HumanFigure({ palette }: { palette: CreaturePalette }) {
       </mesh>
     </group>
   )
+}
+
+function DancerShape({ organismId, color, human }: { organismId: OrganismId; color: string; human: string }) {
+  const part = { className: 'part' } as const
+  switch (organismId) {
+    case 'embryo':
+      return (
+        <g>
+          <circle {...part} r="2.2" cx="0" cy="0" fill={human} opacity="0.9" />
+          <circle {...part} r="1.4" cx="-2.6" cy="-1.4" fill={color} opacity="0.85" />
+          <circle {...part} r="1.2" cx="2.4" cy="-2" fill={color} opacity="0.8" />
+          <circle {...part} r="1.1" cx="2.8" cy="1.8" fill={human} opacity="0.75" />
+          <circle {...part} r="1.3" cx="-2" cy="2.4" fill={color} opacity="0.8" />
+        </g>
+      )
+    case 'mycelium':
+    case 'physarum':
+      return (
+        <g stroke={color} strokeWidth="0.45" fill="none">
+          <line {...part} x1="0" y1="0" x2="-4" y2="-3" />
+          <line {...part} x1="0" y1="0" x2="4" y2="-2.6" />
+          <line {...part} x1="0" y1="0" x2="-3" y2="3.4" />
+          <line {...part} x1="0" y1="0" x2="3.6" y2="3" />
+          <path {...part} d="M-4 -3 L-5.4 -4.6 M4 -2.6 L5.6 -3.6 M-3 3.4 L-4.4 5 M3.6 3 L5 4.4" />
+          <circle {...part} r="1" cx="0" cy="0" fill={human} stroke="none" />
+        </g>
+      )
+    case 'coral':
+      return (
+        <g fill={color}>
+          <ellipse {...part} rx="3.6" ry="1.2" cy="3.4" fill={human} opacity="0.7" />
+          <circle {...part} r="1.2" cx="-2.2" cy="0.6" />
+          <circle {...part} r="1.5" cx="-0.4" cy="-0.6" fill={human} />
+          <circle {...part} r="1.1" cx="2" cy="0.8" />
+          <circle {...part} r="0.9" cx="3" cy="-1.8" />
+        </g>
+      )
+    case 'jellyfish':
+      return (
+        <g>
+          <path {...part} d="M-3 0 Q0 -4 3 0 Z" fill={human} opacity="0.9" />
+          <path {...part} d="M-2.2 0 Q-2.8 2.4 -1.8 4.4 M-0.6 0 Q-0.2 2.6 -1 5 M1 0 Q1.2 2.4 0.4 4.6 M2.2 0 Q2.8 2.2 2 4" stroke={color} strokeWidth="0.4" fill="none" />
+        </g>
+      )
+    case 'flock':
+      return (
+        <g fill={human}>
+          <polygon {...part} points="0,-3 1.2,-0.6 -1.2,-0.6" />
+          <polygon {...part} points="-4,0 -2.8,2.2 -5,2.2" fill={color} />
+          <polygon {...part} points="4,-1 5.2,1.2 3,1.2" fill={color} />
+          <polygon {...part} points="0,1.4 1.2,3.8 -1.2,3.8" />
+        </g>
+      )
+    case 'river':
+      return (
+        <g stroke={color} strokeWidth="0.7" fill="none">
+          <path {...part} d="M-5 -2 C-2 -4 2 0 5 -2" stroke={human} />
+          <path {...part} d="M-5 0.8 C-2 -1.2 2 2.8 5 0.8" />
+          <path {...part} d="M-5 3.6 C-2 1.6 2 5.4 5 3.4" />
+        </g>
+      )
+    case 'lichen':
+      return (
+        <g>
+          <ellipse {...part} rx="2.4" ry="1.5" cx="-1.6" cy="-0.8" fill={color} opacity="0.85" />
+          <ellipse {...part} rx="1.8" ry="2.1" cx="1.8" cy="0.6" fill={human} opacity="0.75" />
+          <ellipse {...part} rx="1.3" ry="0.9" cx="0" cy="3" fill={color} opacity="0.7" />
+          <ellipse {...part} rx="1" ry="1.4" cx="-3.6" cy="2.2" fill={human} opacity="0.6" />
+        </g>
+      )
+    default:
+      return (
+        <g>
+          <g {...part}>
+            <rect x="-3.4" y="-1.4" width="5.4" height="2.6" rx="1.3" fill={human} opacity="0.9" />
+            <path d="M-3.4 0 Q-5.4 -1.4 -5.8 -0.2 M-3.4 0 Q-5 1.4 -5.8 0.8" stroke={color} strokeWidth="0.4" fill="none" />
+          </g>
+          <g {...part}>
+            <rect x="0.8" y="1.4" width="4.4" height="2.2" rx="1.1" fill={color} opacity="0.85" />
+            <path d="M5.2 2.5 Q6.8 1.2 7.4 2.2" stroke={human} strokeWidth="0.4" fill="none" />
+          </g>
+        </g>
+      )
+  }
 }
 
 const HABITAT_PRESETS: Record<HabitatPreset, { position: [number, number, number]; target: [number, number, number] }> = {
