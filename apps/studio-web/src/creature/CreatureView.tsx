@@ -11,11 +11,16 @@ import {
   HABITAT_ORGANS,
   LIVING_FUNCTIONS,
   applyCondition,
+  applyDataInputs,
   applyDisruption,
   conditionById,
   conditionEdm,
   creatureComplexity,
   creaturePalette,
+  dataSnapshot,
+  GEO_AREAS,
+  TRAFFIC_AREAS,
+  WEATHER_CITIES,
   evolutionAt,
   evolutionVariation,
   evolvedSoundMapping,
@@ -34,7 +39,11 @@ import {
   type CreatureParameterId,
   type CreatureParameters,
   type ConditionId,
+  type DataSelection,
+  type GeoAreaId,
   type HumanFunctionZone,
+  type TrafficAreaId,
+  type WeatherCityId,
   type LivingFunctionId,
   type OrganismId,
 } from '@aura-spec/creature'
@@ -101,6 +110,12 @@ export function CreatureView() {
   const [recording, setRecording] = useState(false)
   const [recordSeconds, setRecordSeconds] = useState(0)
   const [closedCoverage, setClosedCoverage] = useState(0)
+  const [dataSelection, setDataSelection] = useState<DataSelection>({
+    weatherCity: 'florence',
+    trafficArea: 'centro',
+    geoArea: 'europe',
+  })
+  const [dataOn, setDataOn] = useState(true)
   const [mix, setMix] = useState<{ low: number; mid: number; high: number }>(() => {
     const defaults = { ...MIX_BANDS.defaultGains }
     try {
@@ -136,12 +151,17 @@ export function CreatureView() {
   const edmTendency = evolving ? conditionEdm(evolution.condition, evolution.phase) : edm
   const scenario = panel === 'city' ? 'mobility' : 'habitat'
   const performing = useMemo(() => applyDisruption(conditioned, disruptLevel), [conditioned, disruptLevel])
+  const snapshot = useMemo(() => dataSnapshot(dataSelection, evoT), [dataSelection, evoT])
+  const effective = useMemo(
+    () => (dataOn ? applyDataInputs(performing, snapshot) : performing),
+    [performing, dataOn, snapshot],
+  )
   const mapping = useMemo(
-    () => creatureMapping(performing, { edmTendency, functionId, scenario, organismId }),
-    [performing, edmTendency, functionId, scenario, organismId],
+    () => creatureMapping(effective, { edmTendency, functionId, scenario, organismId }),
+    [effective, edmTendency, functionId, scenario, organismId],
   )
   const mobility = useMemo(() => cityMobility(mapping, functionId), [mapping, functionId])
-  const impact = useMemo(() => habitatImpact(performing, mapping), [performing, mapping])
+  const impact = useMemo(() => habitatImpact(effective, mapping), [effective, mapping])
   const correlation = useMemo(() => habitatCorrelation(conditioned, mapping, impact), [conditioned, mapping, impact])
   const bestLayout = useMemo(
     () => HABITAT_LAYOUTS.reduce((best, item) => (correlation.layouts[item.id] > correlation.layouts[best.id] ? item : best), HABITAT_LAYOUTS[0]!),
@@ -151,8 +171,8 @@ export function CreatureView() {
     () => GARDEN_REFERENCES.reduce((best, item) => (correlation.gardens[item.id] > correlation.gardens[best.id] ? item : best), GARDEN_REFERENCES[0]!),
     [correlation],
   )
-  const palette = useMemo(() => creaturePalette(performing, mapping, functionId), [performing, mapping, functionId])
-  const complexity = useMemo(() => creatureComplexity(performing, mapping), [performing, mapping])
+  const palette = useMemo(() => creaturePalette(effective, mapping, functionId), [effective, mapping, functionId])
+  const complexity = useMemo(() => creatureComplexity(effective, mapping), [effective, mapping])
   const evolutionSeed = useMemo(() => CREATURE_ORGANISMS.findIndex((item) => item.id === organismId) * 7919, [organismId])
   const variation = useMemo(() => evolutionVariation(mapping, evoT, evolutionSeed), [mapping, evoT, evolutionSeed])
   const evolved = useMemo(() => evolvedSoundMapping(mapping, variation), [mapping, variation])
@@ -194,12 +214,12 @@ export function CreatureView() {
   }, [])
 
   const patternStyle = {
-    growth: performing.growth,
-    tissue: performing.tissue,
-    irritability: performing.irritability,
-    pulse: performing.pulse,
-    metabolism: performing.metabolism,
-    symbiosis: performing.symbiosis,
+    growth: effective.growth,
+    tissue: effective.tissue,
+    irritability: effective.irritability,
+    pulse: effective.pulse,
+    metabolism: effective.metabolism,
+    symbiosis: effective.symbiosis,
   }
 
   const downloadBlob = (blob: Blob, filename: string): void => {
@@ -540,6 +560,58 @@ export function CreatureView() {
             </p>
             <p className="cr-hint">{pick(condition.summary)}</p>
           </div>
+          <div className="cr-data">
+            <p className="cr-eyebrow">{t('DATA · input ambientali', 'DATA · environmental input')}</p>
+            <label className="cr-data-row">
+              <span>{t('Meteo · città', 'Weather · city')}</span>
+              <select
+                value={dataSelection.weatherCity}
+                onChange={(event) => setDataSelection((previous) => ({ ...previous, weatherCity: event.target.value as WeatherCityId }))}
+              >
+                {WEATHER_CITIES.map((city) => (
+                  <option key={city.id} value={city.id}>{pick(city.label)}</option>
+                ))}
+              </select>
+            </label>
+            <p className="cr-data-read">
+              {pick(snapshot.weather.city.condition)} · {snapshot.weather.tempC.toFixed(1)}°C · {Math.round(snapshot.weather.humidity * 100)}% · {snapshot.weather.windKmh} km/h
+            </p>
+            <label className="cr-data-row">
+              <span>{t('Traffico · Firenze', 'Traffic · Florence')}</span>
+              <select
+                value={dataSelection.trafficArea}
+                onChange={(event) => setDataSelection((previous) => ({ ...previous, trafficArea: event.target.value as TrafficAreaId }))}
+              >
+                {TRAFFIC_AREAS.map((area) => (
+                  <option key={area.id} value={area.id}>{pick(area.label)}</option>
+                ))}
+              </select>
+            </label>
+            <p className="cr-data-read">
+              {pick(snapshot.traffic.area.label)} · {t('intensità', 'intensity')} {Math.round(snapshot.traffic.intensity * 100)}% · {t('attesa', 'wait')} {snapshot.traffic.waitSeconds}s · {snapshot.traffic.speedKmh} km/h
+            </p>
+            <label className="cr-data-row">
+              <span>{t('Clima socio-politico', 'Socio-political climate')}</span>
+              <select
+                value={dataSelection.geoArea}
+                onChange={(event) => setDataSelection((previous) => ({ ...previous, geoArea: event.target.value as GeoAreaId }))}
+              >
+                {GEO_AREAS.map((area) => (
+                  <option key={area.id} value={area.id}>{pick(area.label)}</option>
+                ))}
+              </select>
+            </label>
+            <p className="cr-data-read">
+              {pick(snapshot.climate.area.label)} · {t('tensione', 'tension')} {Math.round(snapshot.climate.tension * 100)}% · {t('solidarietà', 'solidarity')} {Math.round(snapshot.climate.solidarity * 100)}% · {t('stabilità', 'stability')} {Math.round(snapshot.climate.stability * 100)}%
+            </p>
+            <label className="cr-auto">
+              <input type="checkbox" checked={dataOn} onChange={(event) => setDataOn(event.target.checked)} />
+              {t('Applica i dati alla creatura', 'Apply data to the creature')}
+            </label>
+            <p className="cr-data-note">
+              {t('Dati simulati deterministici con variazione lenta; pronti per API reali.', 'Deterministic simulated data with slow variation; ready for real APIs.')}
+            </p>
+          </div>
           <label className="cr-edm">
             <span>
               <b>{t('Tendenza EDM-IDM', 'EDM-IDM tendency')}</b>
@@ -633,7 +705,7 @@ export function CreatureView() {
             organismId={organismId}
             conditionId={evolving ? evolution.condition : null}
             impact={impact}
-            parameters={performing}
+            parameters={effective}
             fractal={variation.fractal}
             manualEnergy={disruptLevel}
             label={t('Campo dell’organismo', 'Organism field')}
@@ -795,7 +867,7 @@ export function CreatureView() {
                   playing={playing}
                   palette={palette}
                   complexity={complexity}
-                  parameters={performing}
+                  parameters={effective}
                 />
                 <span className="cr-ambit-dbl">{t('Doppio click: vista 3D dello spazio abitabile', 'Double-click: 3D view of the habitable space')}</span>
               </div>
@@ -842,7 +914,7 @@ export function CreatureView() {
           mapping={mapping}
           correlation={correlation}
           impact={impact}
-          parameters={performing}
+          parameters={effective}
           functionId={functionId}
           conditionId={evolving ? evolution.condition : null}
           organismId={organismId}

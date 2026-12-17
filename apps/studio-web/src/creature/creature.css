@@ -1225,3 +1225,44 @@ body.cr-space-open {
     transform: translateY(-0.8px) scale(1.06);
   }
 }
+
+.cr-data {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid rgba(127, 178, 201, 0.4);
+}
+
+.cr-data-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.cr-data-row span {
+  font: 500 8px/1 'IBM Plex Mono', ui-monospace, monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(233, 236, 239, 0.72);
+}
+
+.cr-data-row select {
+  background: #0d1114;
+  border: 1px solid rgba(127, 178, 201, 0.35);
+  color: #e9ecef;
+  font: 400 9px/1.2 'IBM Plex Mono', ui-monospace, monospace;
+  padding: 4px 5px;
+}
+
+.cr-data-read {
+  margin: 0 0 4px;
+  font: 400 8px/1.4 'IBM Plex Mono', ui-monospace, monospace;
+  color: #7fb2c9;
+}
+
+.cr-data-note {
+  margin: 0;
+  font: 400 7.5px/1.4 'IBM Plex Mono', ui-monospace, monospace;
+  color: rgba(233, 236, 239, 0.4);
+}

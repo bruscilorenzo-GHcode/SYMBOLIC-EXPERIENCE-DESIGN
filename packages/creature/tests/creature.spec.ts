@@ -25,6 +25,11 @@ import {
   CREATURE_MODULES,
   creatureModules,
   parameterTuning,
+  WEATHER_CITIES,
+  TRAFFIC_AREAS,
+  GEO_AREAS,
+  dataSnapshot,
+  applyDataInputs,
   microHarmonicTuning,
   generatePercussivePattern,
   creatureMapping,
@@ -655,5 +660,35 @@ describe('distinct musical cycles', () => {
     const eating = creatureMapping(base, { functionId: 'eating' })
     expect(reproduction.sound.pulseDepth).toBeGreaterThan(0.8)
     expect(eating.sound.jumpiness).toBeGreaterThan(0.8)
+  })
+})
+
+describe('data inputs: weather, Florence traffic, geopolitical climate', () => {
+  it('builds deterministic bounded snapshots', () => {
+    const selection = { weatherCity: 'florence' as const, trafficArea: 'centro' as const, geoArea: 'europe' as const }
+    const a = dataSnapshot(selection, 0)
+    const b = dataSnapshot(selection, 0)
+    expect(a).toEqual(b)
+    expect(a.weather.city.id).toBe('florence')
+    expect(a.traffic.area.id).toBe('centro')
+    expect(a.climate.area.id).toBe('europe')
+    expect(a.traffic.intensity).toBeGreaterThanOrEqual(0)
+    expect(a.traffic.intensity).toBeLessThanOrEqual(1)
+    expect(a.climate.tension).toBeGreaterThanOrEqual(0)
+    expect(a.climate.tension).toBeLessThanOrEqual(1)
+  })
+
+  it('moves the creature parameters with the data', () => {
+    const calm = dataSnapshot({ weatherCity: 'london', trafficArea: 'campo-marte', geoArea: 'europe' }, 0)
+    const tense = dataSnapshot({ weatherCity: 'bengaluru', trafficArea: 'centro', geoArea: 'mediterranean' }, 0)
+    const low = { ...base, pulse: 0.2, irritability: 0.1 }
+    const a = applyDataInputs(low, calm)
+    const b = applyDataInputs(low, tense)
+    expect(b.pulse).toBeGreaterThan(a.pulse)
+    expect(b.irritability).toBeGreaterThan(a.irritability)
+    for (const value of Object.values(b)) {
+      expect(value).toBeGreaterThanOrEqual(0)
+      expect(value).toBeLessThanOrEqual(1)
+    }
   })
 })

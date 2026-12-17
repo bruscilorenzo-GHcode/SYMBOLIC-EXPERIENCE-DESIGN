@@ -1624,3 +1624,130 @@ export const CREATURE_MODULES: Record<OrganismId, CreatureModuleKit> = {
 export function creatureModules(organismId: OrganismId): CreatureModuleKit {
   return CREATURE_MODULES[organismId] ?? CREATURE_MODULES.embryo
 }
+
+/* ------------------------------------------------------------------ */
+/* External data inputs: weather, Florence traffic, geopolitical climate */
+/* ------------------------------------------------------------------ */
+
+export type WeatherCityId = 'florence' | 'milan' | 'montreal' | 'bengaluru' | 'london' | 'newyork' | 'tokyo'
+export type TrafficAreaId = 'centro' | 'novoli' | 'campo-marte' | 'rifredi' | 'oltrarno' | 'peretola'
+export type GeoAreaId = 'europe' | 'mediterranean' | 'north-america' | 'south-asia' | 'east-asia' | 'latin-america' | 'sub-saharan-africa'
+
+export interface WeatherCitySpec {
+  id: WeatherCityId
+  label: Bi
+  baseTempC: number
+  humidity: number
+  windKmh: number
+  condition: Bi
+}
+
+export const WEATHER_CITIES: WeatherCitySpec[] = [
+  { id: 'florence', label: { it: 'Firenze', en: 'Florence' }, baseTempC: 19, humidity: 0.58, windKmh: 8, condition: { it: 'Terso con nubi sparse', en: 'Clear with scattered clouds' } },
+  { id: 'milan', label: { it: 'Milano', en: 'Milan' }, baseTempC: 15, humidity: 0.7, windKmh: 6, condition: { it: 'Grigio umido', en: 'Damp overcast' } },
+  { id: 'montreal', label: { it: 'Montréal', en: 'Montreal' }, baseTempC: 7, humidity: 0.62, windKmh: 14, condition: { it: 'Vento freddo', en: 'Cold wind' } },
+  { id: 'bengaluru', label: { it: 'Bengaluru', en: 'Bengaluru' }, baseTempC: 26, humidity: 0.66, windKmh: 9, condition: { it: 'Caldo tropicale', en: 'Tropical warmth' } },
+  { id: 'london', label: { it: 'Londra', en: 'London' }, baseTempC: 12, humidity: 0.74, windKmh: 16, condition: { it: 'Pioggerella', en: 'Light drizzle' } },
+  { id: 'newyork', label: { it: 'New York', en: 'New York' }, baseTempC: 18, humidity: 0.55, windKmh: 12, condition: { it: 'Sole pieno', en: 'Full sun' } },
+  { id: 'tokyo', label: { it: 'Tokyo', en: 'Tokyo' }, baseTempC: 21, humidity: 0.6, windKmh: 10, condition: { it: 'Cielo velato', en: 'Veiled sky' } },
+]
+
+export interface TrafficAreaSpec {
+  id: TrafficAreaId
+  label: Bi
+  pressure: number
+}
+
+export const TRAFFIC_AREAS: TrafficAreaSpec[] = [
+  { id: 'centro', label: { it: 'Centro storico', en: 'Historic centre' }, pressure: 0.82 },
+  { id: 'novoli', label: { it: 'Novoli', en: 'Novoli' }, pressure: 0.58 },
+  { id: 'campo-marte', label: { it: 'Campo di Marte', en: 'Campo di Marte' }, pressure: 0.5 },
+  { id: 'rifredi', label: { it: 'Rifredi', en: 'Rifredi' }, pressure: 0.64 },
+  { id: 'oltrarno', label: { it: 'Oltrarno', en: 'Oltrarno' }, pressure: 0.7 },
+  { id: 'peretola', label: { it: 'Peretola / aeroporto', en: 'Peretola / airport' }, pressure: 0.74 },
+]
+
+export interface GeoAreaSpec {
+  id: GeoAreaId
+  label: Bi
+  tension: number
+  solidarity: number
+  stability: number
+}
+
+export const GEO_AREAS: GeoAreaSpec[] = [
+  { id: 'europe', label: { it: 'Europa', en: 'Europe' }, tension: 0.45, solidarity: 0.62, stability: 0.7 },
+  { id: 'mediterranean', label: { it: 'Mediterraneo', en: 'Mediterranean' }, tension: 0.7, solidarity: 0.55, stability: 0.45 },
+  { id: 'north-america', label: { it: 'Nord America', en: 'North America' }, tension: 0.52, solidarity: 0.45, stability: 0.62 },
+  { id: 'south-asia', label: { it: 'Sud Asia', en: 'South Asia' }, tension: 0.62, solidarity: 0.58, stability: 0.48 },
+  { id: 'east-asia', label: { it: 'Asia orientale', en: 'East Asia' }, tension: 0.48, solidarity: 0.66, stability: 0.74 },
+  { id: 'latin-america', label: { it: 'America Latina', en: 'Latin America' }, tension: 0.6, solidarity: 0.72, stability: 0.5 },
+  { id: 'sub-saharan-africa', label: { it: 'Africa subsahariana', en: 'Sub-Saharan Africa' }, tension: 0.68, solidarity: 0.74, stability: 0.42 },
+]
+
+export interface DataSelection {
+  weatherCity: WeatherCityId
+  trafficArea: TrafficAreaId
+  geoArea: GeoAreaId
+}
+
+export interface DataSnapshot {
+  weather: { city: WeatherCitySpec; tempC: number; humidity: number; windKmh: number }
+  traffic: { area: TrafficAreaSpec; intensity: number; waitSeconds: number; speedKmh: number }
+  climate: { area: GeoAreaSpec; tension: number; solidarity: number; stability: number }
+}
+
+function hashSelection(value: string): number {
+  let hash = 0x811c9dc5
+  for (let i = 0; i < value.length; i++) {
+    hash ^= value.charCodeAt(i)
+    hash = Math.imul(hash, 0x01000193)
+  }
+  return hash >>> 0
+}
+
+/** Deterministic snapshot of the selected data inputs; varies slowly over time. */
+export function dataSnapshot(selection: DataSelection, t = 0): DataSnapshot {
+  const weatherCity = WEATHER_CITIES.find((item) => item.id === selection.weatherCity) ?? WEATHER_CITIES[0]!
+  const trafficArea = TRAFFIC_AREAS.find((item) => item.id === selection.trafficArea) ?? TRAFFIC_AREAS[0]!
+  const geoArea = GEO_AREAS.find((item) => item.id === selection.geoArea) ?? GEO_AREAS[0]!
+  const slow = (seed: number): number => Math.sin(t / 420 + seed) * 0.06
+  const weatherSeed = (hashSelection(weatherCity.id) % 100) / 100
+  const trafficSeed = (hashSelection(trafficArea.id) % 100) / 100
+  const geoSeed = (hashSelection(geoArea.id) % 100) / 100
+  const intensity = Math.max(0.05, Math.min(1, trafficArea.pressure + slow(trafficSeed * 6) * 0.5))
+  return {
+    weather: {
+      city: weatherCity,
+      tempC: Math.round((weatherCity.baseTempC + slow(weatherSeed * 5) * 20) * 10) / 10,
+      humidity: Math.max(0.1, Math.min(1, weatherCity.humidity + slow(weatherSeed * 9))),
+      windKmh: Math.max(0, Math.round(weatherCity.windKmh + slow(weatherSeed * 3) * 40)),
+    },
+    traffic: {
+      area: trafficArea,
+      intensity: Number(intensity.toFixed(3)),
+      waitSeconds: Math.round((1 - intensity) * 30 + intensity * 90 + Math.abs(slow(trafficSeed * 4)) * 20),
+      speedKmh: Math.round(50 - intensity * 38 + slow(trafficSeed * 7) * 20),
+    },
+    climate: {
+      area: geoArea,
+      tension: Math.max(0, Math.min(1, geoArea.tension + slow(geoSeed * 8))),
+      solidarity: Math.max(0, Math.min(1, geoArea.solidarity + slow(geoSeed * 2))),
+      stability: Math.max(0, Math.min(1, geoArea.stability + slow(geoSeed * 6))),
+    },
+  }
+}
+
+/** Wires the external data into the creature parameters (subtle, bounded bias). */
+export function applyDataInputs(parameters: CreatureParameters, snapshot: DataSnapshot): CreatureParameters {
+  const { weather, traffic, climate } = snapshot
+  const next = { ...parameters }
+  next.membrane = clamp01(parameters.membrane + (weather.humidity - 0.5) * 0.32)
+  next.metabolism = clamp01(parameters.metabolism + ((weather.tempC - 15) / 40) * 0.22)
+  next.pulse = clamp01(parameters.pulse + traffic.intensity * 0.28)
+  next.irritability = clamp01(parameters.irritability + traffic.intensity * 0.18 + climate.tension * 0.3)
+  next.symbiosis = clamp01(parameters.symbiosis + climate.solidarity * 0.24)
+  next.regeneration = clamp01(parameters.regeneration + climate.stability * 0.16)
+  next.growth = clamp01(parameters.growth + traffic.intensity * 0.1 + weather.windKmh / 400)
+  return next
+}

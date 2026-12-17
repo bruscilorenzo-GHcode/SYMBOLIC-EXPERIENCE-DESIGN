@@ -238,3 +238,20 @@ aperte, patch, voci) restano sul bus musicale separato.
 - **Passaggi tra cicli**: al cambio di funzione la griglia dei 16esimi riparte da zero, il
   music bus fa un duck di 120 ms con un breve sweep e il nuovo tempo viene riallineato — la
   transizione è un marker pulito, non un bleed.
+
+## DATA · input ambientali
+
+Sotto il ciclo automatico c'è la sezione **DATA** con tre ingressi:
+
+- **Meteo · città**: Firenze, Milano, Montréal, Bengaluru, Londra, New York, Tokyo — temperatura,
+  umidità, vento, condizione (es. Firenze terso 19°C, Bengaluru caldo tropicale 27°C).
+- **Traffico · Firenze**: Centro storico, Novoli, Campo di Marte, Rifredi, Oltrarno, Peretola —
+  intensità, attesa, velocità.
+- **Clima socio-politico · area geopolitica**: Europa, Mediterraneo, Nord America, Sud Asia,
+  Asia orientale, America Latina, Africa subsahariana — tensione, solidarietà, stabilità.
+
+I dati sono deterministici e variano lentamente nel tempo (`dataSnapshot`) e possono essere
+applicati alla creatura (`applyDataInputs`, checkbox “Applica i dati”): umidità → membrana,
+temperatura → metabolismo, traffico → polso/irritabilità, tensione → irritabilità, solidarietà
+→ simbiosi, stabilità → rigenerazione, vento → crescita. Sono dati simulati, pronti per essere
+sostituiti da API reali (Open-Meteo, traffico, indici geopolitici) senza cambiare l'interfaccia.
