@@ -11,6 +11,7 @@ import { PlayScene } from '../play/scene/PlayScene'
 import { PlaySeedDialog } from '../play/PlaySeedDialog'
 import { useStudioStore } from '../state/store'
 import { SiteScore } from './SiteScore'
+import { ClientIntakeSection } from '../client-intake/ClientIntakeSection'
 import { DaylightControl } from './DaylightControl'
 import { SITE_COPY } from './copy'
 import './site.css'
@@ -118,6 +119,7 @@ export function SiteView() {
           <button type="button" className="site-nav-place site-nav-place--metaplace" onClick={() => setAppView('metaplace')}>{copy.nav.metaplace}</button>
           <button type="button" className="site-nav-place site-nav-place--creature" onClick={() => setAppView('creature')}>{copy.nav.creature}</button>
           <button type="button" className="site-nav-place site-nav-place--playground" onClick={() => setAppView('playground')}>{copy.nav.playground}</button>
+          <a href="#clienti">{copy.nav.clients}</a>
           <a href="#studio">{copy.nav.studio}</a>
         </nav>
         <div className="site-header-actions">
@@ -142,7 +144,7 @@ export function SiteView() {
 
       {menuOpen ? (
         <div className="site-mobile-menu">
-          {(['manifesto', 'metodo', 'score', 'ambienti', 'sistema', 'studio'] as const).map((id) => (
+          {(['manifesto', 'metodo', 'score', 'ambienti', 'sistema', 'clienti', 'studio'] as const).map((id) => (
             <a key={id} href={`#${id}`} onClick={() => setMenuOpen(false)}>
               {id === 'metodo'
                 ? copy.nav.method
@@ -154,7 +156,9 @@ export function SiteView() {
                       ? `${copy.nav.healing} · ${copy.nav.metaplace}`
                       : id === 'studio'
                         ? copy.nav.studio
-                        : copy.nav.manifesto}
+                        : id === 'clienti'
+                          ? copy.nav.clients
+                          : copy.nav.manifesto}
             </a>
           ))}
           <button type="button" onClick={() => { setMenuOpen(false); setAppView('playground') }}>
@@ -485,6 +489,8 @@ export function SiteView() {
             <pre aria-hidden="true">{VESTIBULE_ASCII}</pre>
           </div>
         </section>
+
+        <ClientIntakeSection />
 
         <section className="site-studio section-pad" id="studio">
           <div className="site-studio-top">
