@@ -15,6 +15,7 @@ import { StudioView } from './play/StudioView'
 import { HealingRoomView } from './healing/HealingRoomView'
 import { CreatureView } from './creature/CreatureView'
 import { MetaplaceView } from './metaplace/MetaplaceView'
+import { PlaygroundView } from './playground/PlaygroundView'
 import { useStudioStore } from './state/store'
 import { parseRoute, routePath } from './router'
 
@@ -39,7 +40,11 @@ export function App() {
   useEffect(() => {
     document.documentElement.lang = lang
     document.title =
-      appView === 'healing'
+      appView === 'playground'
+        ? lang === 'en'
+          ? 'Playground · Context Workshop · Symbolic Experience Design'
+          : 'Playground · Context Workshop · Symbolic Experience Design'
+        : appView === 'healing'
         ? lang === 'en'
           ? 'Healing · Lorenzo Brusci & Greg Wilk · Symbolic Experience Design'
           : 'Healing · Lorenzo Brusci e Greg Wilk · Symbolic Experience Design'
@@ -105,5 +110,6 @@ export function App() {
   if (appView === 'healing') return <HealingRoomView />
   if (appView === 'creature') return <CreatureView />
   if (appView === 'metaplace') return <MetaplaceView />
+  if (appView === 'playground') return <PlaygroundView />
   return <SpecLabView />
 }

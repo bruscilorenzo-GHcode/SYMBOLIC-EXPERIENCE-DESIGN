@@ -15,6 +15,33 @@ import { DaylightControl } from './DaylightControl'
 import { SITE_COPY } from './copy'
 import './site.css'
 
+const VESTIBULE_ASCII = [
+  '###################[1]###################',
+  '#                   . SENTENCE          #',
+  '#                   .                   #',
+  '#                   .                   #',
+  '#                   .                   #',
+  '#                   .                   #',
+  '[2] . . . . . . F . @ . N . . . . . . [3]',
+  '# PITCH             .            REPORT #',
+  '#                   .                   #',
+  '#                   .                   #',
+  '#                   .                   #',
+  '#                   . MY CONTEXT        #',
+  '###################[4]###################',
+  '',
+  ' @ you   F BIM Flâneur   N BIMNarrator',
+  '',
+  ' Explain it to @ with:',
+  ' [1] lyrical sentence',
+  ' [2] pitch: five lines',
+  ' [3] report: one page, in YAML',
+  ' [4] my Context: your own three files',
+  '',
+  ' N: Which door do you open? >',
+].join('\n')
+
+
 export function SiteView() {
   const play = useStudioStore((state) => state.play)
   const setPlayHabitat = useStudioStore((state) => state.setPlayHabitat)
@@ -90,6 +117,7 @@ export function SiteView() {
           <button type="button" className="site-nav-place site-nav-place--healing" onClick={openHealing}>{copy.nav.healing}</button>
           <button type="button" className="site-nav-place site-nav-place--metaplace" onClick={() => setAppView('metaplace')}>{copy.nav.metaplace}</button>
           <button type="button" className="site-nav-place site-nav-place--creature" onClick={() => setAppView('creature')}>{copy.nav.creature}</button>
+          <button type="button" className="site-nav-place site-nav-place--playground" onClick={() => setAppView('playground')}>{copy.nav.playground}</button>
           <a href="#studio">{copy.nav.studio}</a>
         </nav>
         <div className="site-header-actions">
@@ -129,6 +157,9 @@ export function SiteView() {
                         : copy.nav.manifesto}
             </a>
           ))}
+          <button type="button" onClick={() => { setMenuOpen(false); setAppView('playground') }}>
+            {copy.nav.playground}
+          </button>
           <div className="site-mobile-lang">
             <button type="button" aria-pressed={lang === 'it'} className={lang === 'it' ? 'is-active' : ''} onClick={() => setLang('it')}>IT</button>
             <button type="button" aria-pressed={lang === 'en'} className={lang === 'en' ? 'is-active' : ''} onClick={() => setLang('en')}>EN</button>
@@ -423,6 +454,35 @@ export function SiteView() {
                 <p>{principle.body}</p>
               </article>
             ))}
+          </div>
+        </section>
+
+        <section className="site-playground section-pad" id="playground">
+          <div className="site-playground-copy">
+            <p className="site-eyebrow">{copy.playground.eyebrow}</p>
+            <h2>
+              {copy.playground.title[0]}<br />
+              <em>{copy.playground.title[1]}</em>
+            </h2>
+            <p>{copy.playground.intro}</p>
+            <div className="site-playground-actions">
+              <button type="button" className="site-button site-button--dark" onClick={() => setAppView('playground')}>
+                {copy.playground.open} <span aria-hidden="true">↗</span>
+              </button>
+              <a
+                className="site-text-link"
+                href="https://context-workshop.vercel.app"
+                target="_blank"
+                rel="noreferrer"
+              >
+                {copy.playground.external} <span aria-hidden="true">↗</span>
+              </a>
+            </div>
+            <p className="site-playground-note">{copy.playground.note}</p>
+          </div>
+          <div className="site-playground-visual">
+            <span className="site-eyebrow">{copy.playground.asciiLabel}</span>
+            <pre aria-hidden="true">{VESTIBULE_ASCII}</pre>
           </div>
         </section>
 

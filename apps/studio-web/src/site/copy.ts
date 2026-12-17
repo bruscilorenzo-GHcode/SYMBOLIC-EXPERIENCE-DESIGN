@@ -10,6 +10,7 @@ export const SITE_COPY = {
       healing: 'Healing Room',
       metaplace: 'Desire',
       creature: 'Living creature',
+      playground: 'Playground',
       studio: 'Studio',
       openStudio: 'Apri lo studio',
       menu: 'Apri menu',
@@ -221,6 +222,16 @@ export const SITE_COPY = {
       openStudio: 'Apri lo studio',
       request: 'Parliamo del progetto',
     },
+    playground: {
+      eyebrow: 'Playground · Symbolic Architecture · Context Workshop',
+      title: ['Lo spazio simbolico', 'si esplora giocando'],
+      intro:
+        'Il Playground apre il Context Workshop di Grzegorz Wilk (CW-PHY): il Vestibolo con le sue quattro porte — Sentence, Pitch, Report, My Context — i tre file del metodo (LLM.md, TEMPLATE.md, PROJECT_PHY.md) e la sala del workshop, dove ogni attività diventa una Nota e una Nota è legale quando tutto il Team l’approva. Dalla porta [4] nasce il tuo set personale di tre file, solo dalle tue parole.',
+      open: 'Apri il Playground',
+      external: 'Apri in una nuova scheda',
+      note: 'Funziona in locale nel browser: nessun modello chiamato, nessun dato inviato. Un metodo di Grzegorz Wilk · context-workshop v0.6.1.',
+      asciiLabel: 'Vestibolo · copiato carattere per carattere da LLM.md',
+    },
     closing: {
       eyebrow: 'Lo spazio giocabile è il punto in cui inizia la conversazione',
       title: ['Porta nel mondo', 'lo spazio immersivo che stai progettando'],
@@ -240,6 +251,7 @@ export const SITE_COPY = {
       healing: 'Healing Room',
       metaplace: 'Desire',
       creature: 'Living creature',
+      playground: 'Playground',
       studio: 'Studio',
       openStudio: 'Open the studio',
       menu: 'Open menu',
@@ -449,6 +461,16 @@ export const SITE_COPY = {
       ],
       openStudio: 'Open the studio',
       request: 'Let’s talk about the project',
+    },
+    playground: {
+      eyebrow: 'Playground · Symbolic Architecture · Context Workshop',
+      title: ['The symbolic space', 'is explored by playing'],
+      intro:
+        'The Playground opens Grzegorz Wilk’s Context Workshop (CW-PHY): the Vestibule with its four doors — Sentence, Pitch, Report, My Context — the three method files (LLM.md, TEMPLATE.md, PROJECT_PHY.md) and the workshop room, where every activity becomes a Note and a Note is legal when the whole Team approves it. Door [4] builds your personal set of three files from your own words only.',
+      open: 'Open the Playground',
+      external: 'Open in a new tab',
+      note: 'Runs locally in the browser: no model called, nothing sent. A method by Grzegorz Wilk · context-workshop v0.6.1.',
+      asciiLabel: 'Vestibule · copied character by character from LLM.md',
     },
     closing: {
       eyebrow: 'The playable space is where the conversation begins',

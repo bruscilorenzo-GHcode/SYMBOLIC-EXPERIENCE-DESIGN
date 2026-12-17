@@ -148,6 +148,13 @@
   filter: saturate(1.2);
 }
 
+.sys-place--playground .sys-glyph {
+  border: 1.5px solid var(--sys-ink);
+  background:
+    linear-gradient(135deg, transparent 46%, var(--sys-ink) 46% 54%, transparent 54%),
+    linear-gradient(45deg, #00f0ff 0 50%, #0b1418 50%);
+}
+
 .sys-actions {
   display: flex;
   align-items: center;
