@@ -365,6 +365,14 @@ export function CreatureView() {
     audition.current?.setAutoVolume(evolving || autoCycle)
   }, [evolving, autoCycle])
 
+  const previousFunction = useRef(functionId)
+  useEffect(() => {
+    if (previousFunction.current !== functionId) {
+      previousFunction.current = functionId
+      audition.current?.functionTransition()
+    }
+  }, [functionId])
+
   const houseMode = closedCoverage > 0.5
   useEffect(() => {
     if (playing) void audition.current?.setHouseMode(houseMode)

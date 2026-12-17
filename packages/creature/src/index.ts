@@ -118,6 +118,14 @@ export interface CreatureSoundMapping {
   stab: number
   /** 0 = deconstructed glitch drums, 1 = stable minimal-techno drums. */
   drumRegularity: number
+  /** Amplitude pulsing depth (reproduction = strong pulse). */
+  pulseDepth: number
+  /** Probability/strength of sudden aggressive formal jumps (eating). */
+  jumpiness: number
+  /** Groove symmetry (social alliances = most symmetric, party time). */
+  symmetry: number
+  /** 1 = micro-harmonic just-intonation microtonal tuning (social). */
+  microHarmonic: number
   /** Probability of a minimal-techno pause (a bar without drums). */
   drumBreak: number
   /** Spectral richness of the microtonal field, 0..1. */
@@ -422,6 +430,27 @@ export function parameterTuning(
   return [...new Set(values)].sort((a, b) => a - b)
 }
 
+/** Just-intonation microtonal intervals (in cents): consonant but off the semitone grid. */
+const JUST_MICRO_INTERVALS = [203.91, 315.64, 386.31, 498.04, 701.96, 884.36, 1088.27]
+
+export function microHarmonicTuning(parameters: CreatureParameters, count: number, seed = 0): number[] {
+  const rng = mulberry32((seed ^ 0x51ed270b) >>> 0)
+  const total = Math.max(2, Math.min(8, Math.round(count)))
+  // Symbiosis opens toward the fifth; growth adds higher partials; keep exact
+  // just intervals so the field feels micro-harmonic (party time).
+  const pool = [...JUST_MICRO_INTERVALS]
+  const picked: number[] = [0]
+  const symbiosis = clamp01(parameters.symbiosis)
+  while (picked.length < total && pool.length > 0) {
+    const index = Math.floor(rng() * pool.length)
+    const cents = pool.splice(index, 1)[0]!
+    // slight parameter-weighted detune, still microtonal and consonant
+    const detune = (symbiosis - 0.5) * 4 + (rng() - 0.5) * 2
+    picked.push(Number((cents + detune).toFixed(2)))
+  }
+  return picked.sort((a, b) => a - b)
+}
+
 export interface PercussionStyle {
   growth: number
   tissue: number
@@ -501,6 +530,10 @@ export function creatureMapping(
   const energy = mix(clamp01(0.25 + edm * 0.5 + stimulationProxy(irritability, metabolism) * 0.25), fn?.soundBias.energy)
   const variation = mix(clamp01(0.2 + growth * 0.4 + edm * 0.35), fn?.soundBias.variation)
   const sidechain = mix(clamp01(edm * 0.8 * (0.3 + symbiosis * 0.7)), fn?.soundBias.sidechain)
+  const pulseDepth = fn ? fn.soundBias.pulseDepth : clamp01(sidechain * 0.4 + 0.1)
+  const jumpiness = fn ? fn.soundBias.jumpiness : clamp01(0.1 + irritability * 0.2)
+  const symmetry = fn ? fn.soundBias.symmetry : 0.5
+  const microHarmonic = fn ? fn.soundBias.microHarmonic : clamp01(symbiosis * 0.5)
   const droneStability = mobility
     ? clamp01((fn ? fn.soundBias.droneStability : 0.5) * 0.58)
     : fn
@@ -529,7 +562,10 @@ export function creatureMapping(
         profile.pitchRange[0] + (profile.pitchRange[1] - profile.pitchRange[0]) * clamp01(0.3 + pulse * 0.4 + metabolism * 0.2),
         1,
       ),
-      tuningCents: parameterTuning(parameters, voiceCount, seed),
+      tuningCents:
+        microHarmonic > 0.7
+          ? microHarmonicTuning(parameters, voiceCount, seed)
+          : parameterTuning(parameters, voiceCount, seed),
       driftCentsPerSecond: round(0.6 + irritability * 3.9, 2),
       voiceCount,
       glitchRate: round(0.4 + glitch * 7, 2),
@@ -549,6 +585,10 @@ export function creatureMapping(
       clusterSize,
       stab,
       drumRegularity: round(clamp01((edm - 0.1) / 0.75)),
+      pulseDepth: round(pulseDepth),
+      jumpiness: round(jumpiness),
+      symmetry: round(symmetry),
+      microHarmonic: round(microHarmonic),
       drumBreak: round(clamp01((edm - 0.45) / 0.55) * (0.3 + variation * 0.7)),
       spectral: round(clamp01(profile.spectral * 0.6 + parameters.irritability * 0.2 + edm * 0.2)),
       timbre: profile.timbre,
@@ -596,6 +636,10 @@ export interface FunctionSoundBias {
   variation: number
   droneStability: number
   accentRate: number
+  pulseDepth: number
+  jumpiness: number
+  symmetry: number
+  microHarmonic: number
 }
 
 export const FUNCTION_TEMPO_RANGES: Record<LivingFunctionId, [number, number]> = {
@@ -628,7 +672,7 @@ export const LIVING_FUNCTIONS: LivingFunctionSpec[] = [
     modulators: { metabolism: 0.5, tissue: 0.3, growth: 0.4, membrane: -0.1 },
     cityBias: { throughput: 0.06, energyPerTrip: 0.05 },
     tempoRange: FUNCTION_TEMPO_RANGES.eating,
-    soundBias: { fourOnFloor: 0.27, offbeatBass: 0.45, hatDensity: 0.45, clap: 0.2, sidechain: 0.2, energy: 0.5, variation: 0.45, droneStability: 0.6, accentRate: 0.25 },
+    soundBias: { fourOnFloor: 0.27, offbeatBass: 0.5, hatDensity: 0.45, clap: 0.3, sidechain: 0.25, energy: 0.65, variation: 0.6, droneStability: 0.55, accentRate: 0.1, pulseDepth: 0.15, jumpiness: 0.9, symmetry: 0.35, microHarmonic: 0.05 },
   },
   {
     id: 'sleeping',
@@ -641,7 +685,7 @@ export const LIVING_FUNCTIONS: LivingFunctionSpec[] = [
     modulators: { pulse: -0.5, irritability: -0.45, regeneration: 0.5, metabolism: -0.3, membrane: -0.1 },
     cityBias: { waitSeconds: 10, sharing: -0.04, energyPerTrip: -0.05 },
     tempoRange: FUNCTION_TEMPO_RANGES.sleeping,
-    soundBias: { fourOnFloor: 0, offbeatBass: 0.05, hatDensity: 0.08, clap: 0, sidechain: 0.05, energy: 0.22, variation: 0.18, droneStability: 0.96, accentRate: 0.07 },
+    soundBias: { fourOnFloor: 0, offbeatBass: 0.03, hatDensity: 0.04, clap: 0, sidechain: 0.02, energy: 0.18, variation: 0.12, droneStability: 0.98, accentRate: 0.03, pulseDepth: 0, jumpiness: 0, symmetry: 0.25, microHarmonic: 0.2 },
   },
   {
     id: 'reproduction',
@@ -654,7 +698,7 @@ export const LIVING_FUNCTIONS: LivingFunctionSpec[] = [
     modulators: { growth: 0.6, tissue: -0.2, regeneration: 0.3, symbiosis: 0.2 },
     cityBias: { coverage: 0.08, sharing: 0.03 },
     tempoRange: FUNCTION_TEMPO_RANGES.reproduction,
-    soundBias: { fourOnFloor: 0.55, offbeatBass: 0.65, hatDensity: 0.72, clap: 0.5, sidechain: 0.4, energy: 0.72, variation: 0.82, droneStability: 0.45, accentRate: 0.52 },
+    soundBias: { fourOnFloor: 0.55, offbeatBass: 0.7, hatDensity: 0.75, clap: 0.5, sidechain: 0.9, energy: 0.75, variation: 0.7, droneStability: 0.4, accentRate: 0.12, pulseDepth: 0.9, jumpiness: 0.1, symmetry: 0.6, microHarmonic: 0.25 },
   },
   {
     id: 'social',
@@ -667,7 +711,7 @@ export const LIVING_FUNCTIONS: LivingFunctionSpec[] = [
     modulators: { symbiosis: 0.6, irritability: -0.25, growth: 0.2, membrane: 0.15 },
     cityBias: { sharing: 0.1, resilience: 0.05 },
     tempoRange: FUNCTION_TEMPO_RANGES.social,
-    soundBias: { fourOnFloor: 0.92, offbeatBass: 0.88, hatDensity: 0.86, clap: 0.85, sidechain: 0.82, energy: 0.86, variation: 0.7, droneStability: 0.32, accentRate: 0.42 },
+    soundBias: { fourOnFloor: 0.92, offbeatBass: 0.92, hatDensity: 0.95, clap: 0.95, sidechain: 0.7, energy: 0.95, variation: 0.75, droneStability: 0.3, accentRate: 0.4, pulseDepth: 0.22, jumpiness: 0.08, symmetry: 0.95, microHarmonic: 1 },
   },
 ]
 
@@ -1442,13 +1486,22 @@ export function evolutionVariation(
       roughness: round(0.15 + rng() * 0.85, 3),
       phase: round(phase, 3),
     },
-    tuningCents: base.tuningCents
-      .map((cents) => {
-        let value = (cents + (rng() * 2 - 1) * 60 + 1200) % 1200
-        if (value !== 0 && value % 100 === 0) value += 7
-        return round(value % 1200, 1)
-      })
-      .sort((a, b) => a - b),
+    tuningCents:
+      base.microHarmonic > 0.7
+        ? base.tuningCents.map((cents) => {
+            // keep the just intervals intact: one shared slow offset for all
+            const offset = (rng() - 0.5) * 8
+            let value = (cents + offset + 1200) % 1200
+            if (value !== 0 && Math.abs(value % 100) < 0.5) value += 7
+            return round(value % 1200, 2)
+          })
+        : base.tuningCents
+            .map((cents) => {
+              let value = (cents + (rng() * 2 - 1) * 60 + 1200) % 1200
+              if (value !== 0 && value % 100 === 0) value += 7
+              return round(value % 1200, 1)
+            })
+            .sort((a, b) => a - b),
     voiceCount,
     driftCentsPerSecond: round(clamp01(0.4 + rng() * 3.6), 2),
     spectral: round(clamp01(base.spectral * 0.55 + rng() * 0.45), 3),

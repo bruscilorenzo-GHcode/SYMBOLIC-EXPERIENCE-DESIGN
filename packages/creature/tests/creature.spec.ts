@@ -25,6 +25,7 @@ import {
   CREATURE_MODULES,
   creatureModules,
   parameterTuning,
+  microHarmonicTuning,
   generatePercussivePattern,
   creatureMapping,
   creaturePalette,
@@ -630,5 +631,29 @@ describe('per-creature habitat modules', () => {
     }
     expect(names.size).toBe(CREATURE_ORGANISMS.length)
     expect(CREATURE_MODULES.bacterium.modules[0]!.en).not.toBe(CREATURE_MODULES.coral.modules[0]!.en)
+  })
+})
+
+describe('distinct musical cycles', () => {
+  it('social is micro-harmonic party time, sleeping is stillness', () => {
+    const social = creatureMapping(base, { functionId: 'social' })
+    const sleeping = creatureMapping(base, { functionId: 'sleeping' })
+    expect(social.sound.microHarmonic).toBeGreaterThan(0.8)
+    expect(social.sound.symmetry).toBeGreaterThan(sleeping.sound.symmetry)
+    expect(social.sound.energy).toBeGreaterThan(sleeping.sound.energy)
+    expect(sleeping.sound.droneStability).toBeGreaterThan(0.9)
+    expect(sleeping.sound.pulseDepth).toBe(0)
+    expect(sleeping.sound.jumpiness).toBe(0)
+    for (const cents of social.sound.tuningCents) {
+      if (cents === 0) continue
+      expect(Math.abs(cents % 100) < 0.5).toBe(false)
+    }
+  })
+
+  it('reproduction pulses and eating jumps', () => {
+    const reproduction = creatureMapping(base, { functionId: 'reproduction' })
+    const eating = creatureMapping(base, { functionId: 'eating' })
+    expect(reproduction.sound.pulseDepth).toBeGreaterThan(0.8)
+    expect(eating.sound.jumpiness).toBeGreaterThan(0.8)
   })
 })

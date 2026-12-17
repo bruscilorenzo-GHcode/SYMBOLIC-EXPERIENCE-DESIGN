@@ -223,3 +223,18 @@ dedicato a +3 dB** (`DRUM_BOOST_GAIN` = 1.4125) che **bypassa l’EQ spettrale d
 dritto a volume automatico → master → compressore. Così resta almeno 3 dB sopra ogni altro
 timbro, anche con high-shelf a −6 dB e fader spettrali a zero; i testi melodici (linee
 aperte, patch, voci) restano sul bus musicale separato.
+
+## Carattere dei quattro cicli e passaggi nitidi
+
+- **Social alliances — party time**: massima simmetria, tuning **micro-armonico** (intervalli di
+  giust’intonazione: 203.9 / 315.6 / 386.3 / 498 / 702 / 884 / 1088 cents, leggermente detunati
+  in modo condiviso), hat e clap densi, energia alta, 110–130 BPM.
+- **Sleeping — micro stillness**: droni ultra-stabili (0.98), nessun pulse, nessun salto,
+  percussione quasi assente (solo un battito ogni 4 battute), 40–60 BPM.
+- **Reproduction — pulsing**: LFO di ampiezza sul bus melodico con profondità 0.9 al tempo del
+  BPM (pulsazione continua), sidechain forte, 90–110 BPM.
+- **Eating — salti formali aggressivi**: `jumpiness` 0.9 → thud improvviso + stab microtonale
+  tagliente a intervalli irregolari (0.65–1.95 s), groove sincopato, 70–80 BPM.
+- **Passaggi tra cicli**: al cambio di funzione la griglia dei 16esimi riparte da zero, il
+  music bus fa un duck di 120 ms con un breve sweep e il nuovo tempo viene riallineato — la
+  transizione è un marker pulito, non un bleed.

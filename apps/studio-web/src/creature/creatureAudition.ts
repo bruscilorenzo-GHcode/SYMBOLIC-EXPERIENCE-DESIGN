@@ -44,6 +44,10 @@ export class CreatureAudition {
   private drumBus: GainNode | null = null
   private house: HouseSong | null = null
   private houseActive = false
+  private pulseGain: GainNode | null = null
+  private pulseLfo: OscillatorNode | null = null
+  private pulseDepthGain: GainNode | null = null
+  private jumpTimer: number | null = null
   private autoVolumeTimer: number | null = null
   private autoVolumeEnabled = false
   private recordDest: MediaStreamAudioDestinationNode | null = null
@@ -55,6 +59,84 @@ export class CreatureAudition {
 
   get isPlaying(): boolean {
     return this.playing
+  }
+
+  /** Clean audible marker between living-function cycles. */
+  functionTransition(): void {
+    if (!this.playing || !this.context || !this.musicGain) return
+    const context = this.context
+    const now = context.currentTime
+    const osc = context.createOscillator()
+    const filter = context.createBiquadFilter()
+    const gain = context.createGain()
+    osc.type = 'sawtooth'
+    osc.frequency.setValueAtTime(180, now)
+    osc.frequency.exponentialRampToValueAtTime(1800, now + 0.16)
+    filter.type = 'bandpass'
+    filter.frequency.setValueAtTime(600, now)
+    filter.frequency.exponentialRampToValueAtTime(3500, now + 0.16)
+    filter.Q.value = 2
+    gain.gain.setValueAtTime(0.0001, now)
+    gain.gain.linearRampToValueAtTime(0.035, now + 0.04)
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22)
+    osc.connect(filter).connect(gain).connect(this.musicGain)
+    osc.start(now)
+    osc.stop(now + 0.26)
+    // clean cut: brief dip and drum-grid phase reset
+    this.musicGain.gain.setTargetAtTime(0.25, now, 0.02)
+    this.musicGain.gain.setTargetAtTime(1, now + 0.12, 0.06)
+    this.drumStep = 0
+    if (this.drumTimer !== null) {
+      window.clearInterval(this.drumTimer)
+      this.drumTimer = null
+    }
+    this.scheduleDrums()
+    if (this.mapping) this.apply(this.mapping)
+  }
+
+  private scheduleJumps(): void {
+    if (!this.playing || !this.context) return
+    const jumpiness = this.mapping?.jumpiness ?? 0
+    if (jumpiness > 0.25) this.playJump(jumpiness)
+    const interval = jumpiness > 0.25 ? 650 + Math.random() * 1300 : 1600 + Math.random() * 1600
+    this.jumpTimer = window.setTimeout(() => this.scheduleJumps(), interval)
+  }
+
+  /** Sudden, formal, aggressive jump (eating): abrupt hit + sharp stab. */
+  private playJump(strength: number): void {
+    if (!this.context || !this.mapping) return
+    const context = this.context
+    const now = context.currentTime
+    const level = 0.5 + strength * 0.5
+    // abrupt low thud on the drum bus
+    const thud = context.createOscillator()
+    const thudGain = context.createGain()
+    thud.type = 'sine'
+    thud.frequency.setValueAtTime(150, now)
+    thud.frequency.exponentialRampToValueAtTime(38, now + 0.09)
+    thudGain.gain.setValueAtTime(0.0001, now)
+    thudGain.gain.linearRampToValueAtTime(0.16 * level, now + 0.004)
+    thudGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18)
+    thud.connect(thudGain).connect(this.drumBus ?? this.master ?? context.destination)
+    thud.start(now)
+    thud.stop(now + 0.22)
+    // sharp formal stab on the melodic bus
+    const tuning = this.mapping.tuningCents
+    const cents = tuning[Math.floor(Math.random() * Math.max(1, tuning.length))] ?? 0
+    const stab = context.createOscillator()
+    const stabGain = context.createGain()
+    const filter = context.createBiquadFilter()
+    stab.type = 'sawtooth'
+    stab.frequency.setValueAtTime(this.mapping.baseHz * 2 * 2 ** (cents / 1200), now)
+    filter.type = 'bandpass'
+    filter.frequency.setValueAtTime(2200, now)
+    filter.Q.value = 2.5
+    stabGain.gain.setValueAtTime(0.0001, now)
+    stabGain.gain.linearRampToValueAtTime(0.045 * level, now + 0.005)
+    stabGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.1)
+    stab.connect(filter).connect(stabGain).connect(this.musicGain ?? context.destination)
+    stab.start(now)
+    stab.stop(now + 0.14)
   }
 
   /** Formal HOUSE song from SYNTAGMA AcidJazz when closed shapes cover >50%. */
@@ -100,7 +182,9 @@ export class CreatureAudition {
   setAutoVolume(enabled: boolean): void {
     this.autoVolumeEnabled = enabled
     if (this.autoVolumeTimer !== null) window.clearTimeout(this.autoVolumeTimer)
+    if (this.jumpTimer !== null) window.clearTimeout(this.jumpTimer)
     this.autoVolumeTimer = null
+    this.jumpTimer = null
     this.scheduleAutoVolume()
   }
 
@@ -192,9 +276,22 @@ export class CreatureAudition {
     const musicGain = context.createGain()
     musicGain.gain.value = 1
     filter.connect(musicGain)
-    musicGain.connect(lowFilter)
-    musicGain.connect(midHigh)
-    musicGain.connect(highFilter)
+    const pulseGain = context.createGain()
+    pulseGain.gain.value = 1
+    musicGain.connect(pulseGain)
+    pulseGain.connect(lowFilter)
+    pulseGain.connect(midHigh)
+    pulseGain.connect(highFilter)
+    const pulseLfo = context.createOscillator()
+    pulseLfo.type = 'sine'
+    pulseLfo.frequency.value = 2
+    const pulseDepthGain = context.createGain()
+    pulseDepthGain.gain.value = 0
+    pulseLfo.connect(pulseDepthGain).connect(pulseGain.gain)
+    pulseLfo.start()
+    this.pulseGain = pulseGain
+    this.pulseLfo = pulseLfo
+    this.pulseDepthGain = pulseDepthGain
     const patchBus = context.createGain()
     patchBus.gain.value = PATCH_SOLO_GAIN
     patchBus.connect(musicGain)
@@ -300,6 +397,7 @@ export class CreatureAudition {
     this.scheduleAccent()
     this.scheduleClusters()
     this.scheduleDrums()
+    this.scheduleJumps()
   }
 
   /**
@@ -503,7 +601,9 @@ export class CreatureAudition {
     if (this.spectralTimer !== null) window.clearInterval(this.spectralTimer)
     if (this.wanderTimer !== null) window.clearTimeout(this.wanderTimer)
     if (this.autoVolumeTimer !== null) window.clearTimeout(this.autoVolumeTimer)
+    if (this.jumpTimer !== null) window.clearTimeout(this.jumpTimer)
     this.autoVolumeTimer = null
+    this.jumpTimer = null
     this.spectralTimer = null
     this.wanderTimer = null
     this.stopAllPatches()
@@ -517,6 +617,7 @@ export class CreatureAudition {
     const spectral = this.spectralOscs
     const noise = this.noiseSource
     const lfo = this.breathLfo
+    const pulseLfo = this.pulseLfo
     window.setTimeout(() => {
       for (const voice of [...voices, ...spectral]) {
         try {
@@ -527,6 +628,11 @@ export class CreatureAudition {
       }
       try {
         noise?.stop()
+      } catch {
+        // already stopped
+      }
+      try {
+        pulseLfo?.stop()
       } catch {
         // already stopped
       }
@@ -554,6 +660,9 @@ export class CreatureAudition {
     this.lowGain = null
     this.midGain = null
     this.highGain = null
+    this.pulseGain = null
+    this.pulseLfo = null
+    this.pulseDepthGain = null
     this.autoGain = null
     this.patchBus = null
     this.drumBus = null
@@ -582,6 +691,10 @@ export class CreatureAudition {
     })
     const filterSmooth = mapping.droneStability > 0.7 ? 2.0 : 0.6
     this.filter.frequency.setTargetAtTime(450 + mapping.drumIntensity * 900 + mapping.voiceCount * 60, now, filterSmooth)
+    const pulseDepth = Math.max(0, Math.min(1, mapping.pulseDepth))
+    this.pulseLfo?.frequency.setTargetAtTime(Math.max(0.5, mapping.tempoBpm / 60), now, 0.2)
+    this.pulseDepthGain?.gain.setTargetAtTime(pulseDepth * 0.45, now, 0.2)
+    this.pulseGain?.gain.setTargetAtTime(1 - pulseDepth * 0.45, now, 0.2)
     const waveKey = `${mapping.timbre}:${mapping.harmonicProfile.map((value) => value.toFixed(2)).join(',')}`
     if (waveKey !== this.waveKey) {
       const count = Math.max(4, mapping.harmonicProfile.length)
@@ -655,6 +768,13 @@ export class CreatureAudition {
     const regularity = mapping.drumRegularity
     this.playPatterns()
     document.documentElement.dataset.creatureDrums = regularity > 0.65 ? 'stable' : regularity < 0.35 ? 'deconstructed' : 'mixed'
+
+    // SLEEPING: micro stillness — only a distant heartbeat and a whisper of hat.
+    if (mapping.droneStability > 0.82 && mapping.pulseDepth < 0.1) {
+      if (bar % 4 === 0 && step === 0) this.kick(level * 0.25)
+      if (bar % 8 === 4 && step === 8) this.hat(level * 0.06)
+      return
+    }
 
     // Minimal-techno pauses at high EDM: a whole bar without drums.
     if (regularity > 0.55 && bar % 16 === 15 && Math.random() < mapping.drumBreak) return
