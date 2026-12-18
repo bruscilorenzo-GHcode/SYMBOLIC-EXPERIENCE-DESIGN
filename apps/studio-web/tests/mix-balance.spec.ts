@@ -7,6 +7,9 @@ import {
   DRUM_BOOST_GAIN,
   gainToDb,
   spectralGainWeight,
+  rollMixGains,
+  MIX_DICE_MIN,
+  MIX_DICE_MAX,
 } from '../src/creature/mixBalance'
 
 describe('creature mix balance', () => {
@@ -31,5 +34,26 @@ describe('drum prominence', () => {
   it('keeps the drumming at least 3 dB above other timbres', () => {
     expect(DRUM_BOOST_DB).toBeGreaterThanOrEqual(3)
     expect(DRUM_BOOST_GAIN).toBeCloseTo(1.4125, 3)
+  })
+})
+
+describe('spectral mixer dice', () => {
+  it('rolls three gains inside the dice range and clamps to 0..2', () => {
+    const lowRoll = rollMixGains(() => 0)
+    expect(lowRoll).toEqual({ low: MIX_DICE_MIN, mid: MIX_DICE_MIN, high: MIX_DICE_MIN })
+    const highRoll = rollMixGains(() => 1)
+    expect(highRoll).toEqual({ low: MIX_DICE_MAX, mid: MIX_DICE_MAX, high: MIX_DICE_MAX })
+    const values = [0.2, 0.7, 0.4]
+    let index = 0
+    const mid = rollMixGains(() => values[index++]!)
+    expect(mid.low).toBeGreaterThan(MIX_DICE_MIN)
+    expect(mid.low).toBeLessThan(MIX_DICE_MAX)
+    expect(mid.mid).toBeGreaterThan(mid.low)
+    expect(mid.high).toBeLessThan(mid.mid)
+  })
+
+  it('clamps out-of-range random sources', () => {
+    expect(rollMixGains(() => -1)).toEqual({ low: 0, mid: 0, high: 0 })
+    expect(rollMixGains(() => 2)).toEqual({ low: 2, mid: 2, high: 2 })
   })
 })

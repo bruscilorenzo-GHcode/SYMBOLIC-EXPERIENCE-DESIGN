@@ -57,7 +57,7 @@ import { SystemBar } from '../system/SystemBar'
 import { CreatureField } from './CreatureField'
 import { CreatureAudition } from './creatureAudition'
 import { CityMobilityField } from './CityMobilityField'
-import { MIX_BANDS, gainToDb } from './mixBalance'
+import { MIX_BANDS, gainToDb, rollMixGains } from './mixBalance'
 import { encodeMp3 } from './mp3Encoder'
 import { BIM_LIBRARY, sampleSourceToGrid, type BimSpecimenId, type CellGrid, type UploadedModel } from './creatureMedia'
 import { HabitatOverlay } from './HabitatOverlay'
@@ -194,6 +194,8 @@ export function CreatureView() {
   const recordRef = useRef<{ mode: 'flac' | 'av'; video: MediaRecorder | null; videoExt: 'mp4' | 'webm'; videoLabel: string; chunksVideo: Blob[]; timer: number; stopTimeout: number; startedAt: number } | null>(null)
   const touchRef = useRef(new Map<number, { id: number; region: TouchRegionId; startAt: number; releasedAt: number | null; holdSeconds: number; peakLevel: number; lastBurstAt: number }>())
   const touchSeq = useRef(0)
+  const spaceOpenRef = useRef(false)
+  spaceOpenRef.current = spaceOpen
 
   const organism = organismById(organismId)
   const morphed = useMemo(
@@ -536,6 +538,9 @@ export function CreatureView() {
 
   const startTouch = (region: TouchRegionId, pointerId: number): void => {
     const now = performance.now()
+    // Interfering with the creature rolls the spectral mixer dice; inside the
+    // habitats (spaceOpen) the mixer stays stable.
+    setMix(rollMixGains())
     touchSeq.current += 1
     touchRef.current.set(pointerId, {
       id: touchSeq.current,
@@ -838,7 +843,9 @@ export function CreatureView() {
     return () => window.clearInterval(timer)
   }, [evolving])
 
-  // Automatic cycle through the four living functions.
+  // Automatic cycle through the four living functions: each turn also rolls
+  // the dice on the spectral mixer, unless the habitat overlay is open (there
+  // the mixer settings stay stable).
   useEffect(() => {
     if (!autoCycle) return
     const timer = window.setInterval(() => {
@@ -847,6 +854,7 @@ export function CreatureView() {
         const index = order.indexOf(current)
         return order[(index + 1) % order.length]!
       })
+      if (!spaceOpenRef.current) setMix(rollMixGains())
     }, 12000)
     return () => window.clearInterval(timer)
   }, [autoCycle])
@@ -928,8 +936,16 @@ export function CreatureView() {
               ))}
             </div>
             <label className="cr-auto">
-              <input type="checkbox" checked={autoCycle} onChange={(event) => setAutoCycle(event.target.checked)} />
-              {t('Ciclo automatico (12 s)', 'Automatic cycle (12 s)')}
+              <input
+                type="checkbox"
+                checked={autoCycle}
+                onChange={(event) => {
+                  const next = event.target.checked
+                  setAutoCycle(next)
+                  if (next && !spaceOpenRef.current) setMix(rollMixGains())
+                }}
+              />
+              {t('Ciclo automatico (12 s) · dadi sul mix', 'Automatic cycle (12 s) · mixer dice')}
             </label>
             <p className="cr-morph">
               {t('Morphing', 'Morphing')}: <b>{pick(livingFunction.label)}</b> · {Math.round(functionIntensity * 100)}%

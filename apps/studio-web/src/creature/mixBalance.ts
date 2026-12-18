@@ -29,3 +29,16 @@ export const PATCH_SOLO_GAIN = 10 ** (PATCH_SOLO_DB / 20)
 /** Base drumming sits at least +3 dB above every other timbre. */
 export const DRUM_BOOST_DB = 3
 export const DRUM_BOOST_GAIN = 10 ** (DRUM_BOOST_DB / 20)
+
+
+/** Dice roll for the spectral mixer: random gains inside the 0..2 range. */
+export const MIX_DICE_MIN = 0.15
+export const MIX_DICE_MAX = 1.85
+
+export function rollMixGains(random: () => number = Math.random): MixGains {
+  const pick = (): number => {
+    const value = MIX_DICE_MIN + random() * (MIX_DICE_MAX - MIX_DICE_MIN)
+    return Math.round(Math.max(0, Math.min(2, value)) * 100) / 100
+  }
+  return { low: pick(), mid: pick(), high: pick() }
+}
