@@ -31,6 +31,7 @@ import {
   strokeClosure,
   type HabitatOrganForm,
 } from '@aura-spec/creature'
+import { bimSpecimenById, type BimPrimitive, type BimSpecimenId, type UploadedModel } from './creatureMedia'
 import './creature.css'
 
 type HabitatPreset = 'inhabit' | 'outside' | 'inside' | 'focus'
@@ -88,6 +89,8 @@ interface SpaceProps {
   onProliferate?: () => void
   onClosedCoverage?: (fraction: number) => void
   onClearPatches?: () => void
+  bimSpecimenId?: BimSpecimenId | null
+  uploadedModel?: UploadedModel | null
 }
 
 const ROOM_POS: Record<HumanFunctionZone, [number, number]> = {
@@ -460,6 +463,8 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
               onMorph={handleHabitatMorph}
               insideZone={insideZone}
               onEnter={enterHabitat}
+              bimSpecimenId={space.bimSpecimenId ?? null}
+              uploadedModel={space.uploadedModel ?? null}
             />
           ) : (
             <StreetScene
@@ -873,6 +878,8 @@ function HabitatScene({
   onMorph,
   insideZone,
   onEnter,
+  bimSpecimenId,
+  uploadedModel,
 }: {
   mapping: CreatureMapping
   correlation: HabitatCorrelation
@@ -895,6 +902,8 @@ function HabitatScene({
   onMorph: (nx?: number, nz?: number) => void
   insideZone: HumanFunctionZone | null
   onEnter: (zone: HumanFunctionZone) => void
+  bimSpecimenId: BimSpecimenId | null
+  uploadedModel: UploadedModel | null
 }) {
   const house = useRef<THREE.Group>(null)
   const chamberRefs = useRef<Array<THREE.Group | null>>([])
@@ -1058,6 +1067,26 @@ function HabitatScene({
       <CreatureCore mapping={mapping} impact={impact} functionId={functionId} conditionId={conditionId} pulse={pulse} palette={palette} />
       <Modulor palette={palette} />
       {insideZone ? <RoomInterior zone={insideZone} palette={palette} pulse={pulse} /> : null}
+      {bimSpecimenId || uploadedModel ? (
+        <SpecimenDisplay
+          specimenId={bimSpecimenId}
+          uploadedModel={uploadedModel}
+          palette={palette}
+          pulse={pulse}
+          position={[0, 3.15, 0]}
+          scale={0.95}
+        />
+      ) : null}
+      {insideZone && (bimSpecimenId || uploadedModel) ? (
+        <SpecimenDisplay
+          specimenId={bimSpecimenId}
+          uploadedModel={uploadedModel}
+          palette={palette}
+          pulse={pulse}
+          position={[ROOM_POS[insideZone][0], 1.45, ROOM_POS[insideZone][1]]}
+          scale={0.36}
+        />
+      ) : null}
 
       {conditionId === 'disruption'
         ? Array.from({ length: 7 }, (_, i) => (
@@ -2453,6 +2482,166 @@ const STREET_PRESETS: Record<StreetPreset, { position: [number, number, number];
   human: { position: [0.0, 1.6, 5.4], target: [0, 1.1, 0] },
   orbit: { position: [10, 9, 13], target: [0, 0, 0] },
   traffic: { position: [2.4, 1.2, 2.6], target: [0, 1, 0] },
+}
+
+function normalizeModel(object: THREE.Object3D): void {
+  const box = new THREE.Box3().setFromObject(object)
+  const size = box.getSize(new THREE.Vector3())
+  const center = box.getCenter(new THREE.Vector3())
+  const maxDimension = Math.max(size.x, size.y, size.z, 0.001)
+  const factor = 2.3 / maxDimension
+  object.scale.multiplyScalar(factor)
+  object.position.copy(center.multiplyScalar(-factor))
+}
+
+function BimPrimitiveMesh({
+  primitive,
+  palette,
+  index,
+}: {
+  primitive: BimPrimitive
+  palette: CreaturePalette
+  index: number
+}) {
+  const color =
+    primitive.tone === 'human'
+      ? palette.human
+      : primitive.tone === 'accent'
+        ? palette.accents[index % palette.accents.length]
+        : palette.rooms[index % palette.rooms.length]
+  const wireframe = primitive.wireframe ?? false
+  const [sx, sy, sz] = primitive.scale ?? [1, 1, 1]
+  const scale: [number, number, number] = [sx, sy, sz]
+  const material = <meshBasicMaterial color={color} wireframe={wireframe} transparent opacity={0.88} />
+  if (primitive.shape === 'box') {
+    return (
+      <mesh position={primitive.position} rotation={primitive.rotation} scale={scale}>
+        <boxGeometry args={[1, 1, 1]} />
+        {material}
+      </mesh>
+    )
+  }
+  if (primitive.shape === 'cylinder') {
+    return (
+      <mesh position={primitive.position} rotation={primitive.rotation} scale={scale}>
+        <cylinderGeometry args={[1, 1, 1, 10]} />
+        {material}
+      </mesh>
+    )
+  }
+  if (primitive.shape === 'cone') {
+    return (
+      <mesh position={primitive.position} rotation={primitive.rotation} scale={scale}>
+        <coneGeometry args={[1, 1, 8]} />
+        {material}
+      </mesh>
+    )
+  }
+  if (primitive.shape === 'torus') {
+    return (
+      <mesh position={primitive.position} rotation={primitive.rotation} scale={scale}>
+        <torusGeometry args={[1, 0.1, 8, 28]} />
+        {material}
+      </mesh>
+    )
+  }
+  if (primitive.shape === 'sphere') {
+    return (
+      <mesh position={primitive.position} rotation={primitive.rotation} scale={scale}>
+        <sphereGeometry args={[1, 10, 8]} />
+        {material}
+      </mesh>
+    )
+  }
+  return (
+    <mesh position={primitive.position} rotation={primitive.rotation} scale={scale}>
+      <icosahedronGeometry args={[1, 0]} />
+      {material}
+    </mesh>
+  )
+}
+
+function SpecimenDisplay({
+  specimenId,
+  uploadedModel,
+  palette,
+  pulse,
+  position,
+  scale,
+}: {
+  specimenId: BimSpecimenId | null
+  uploadedModel: UploadedModel | null
+  palette: CreaturePalette
+  pulse: React.MutableRefObject<number>
+  position: [number, number, number]
+  scale: number
+}) {
+  const group = useRef<THREE.Group>(null)
+  const [model, setModel] = useState<THREE.Object3D | null>(null)
+  const specimen = bimSpecimenById(specimenId)
+
+  useEffect(() => {
+    let cancelled = false
+    setModel(null)
+    if (!uploadedModel) return () => { cancelled = true }
+    const load = async (): Promise<void> => {
+      try {
+        if (uploadedModel.format === 'obj') {
+          const { OBJLoader } = await import('three/examples/jsm/loaders/OBJLoader.js')
+          const parsed = new OBJLoader().parse(uploadedModel.data as string)
+          normalizeModel(parsed)
+          if (!cancelled) setModel(parsed)
+        } else {
+          const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js')
+          const loader = new GLTFLoader()
+          await new Promise<void>((resolve, reject) => {
+            loader.parse(
+              uploadedModel.data as ArrayBuffer | string,
+              '',
+              (gltf) => {
+                normalizeModel(gltf.scene)
+                if (!cancelled) setModel(gltf.scene)
+                resolve()
+              },
+              (error) => reject(error),
+            )
+          })
+        }
+      } catch {
+        if (!cancelled) setModel(null)
+      }
+    }
+    void load()
+    return () => {
+      cancelled = true
+    }
+  }, [uploadedModel])
+
+  useFrame((state, delta) => {
+    if (!group.current) return
+    const beat = Math.pow((Math.sin(pulse.current * Math.PI * 2) + 1) / 2, 3)
+    group.current.rotation.y += delta * (0.38 + beat * 0.55)
+    group.current.position.y = position[1] + Math.sin(state.clock.elapsedTime * 0.8) * 0.1
+    group.current.scale.setScalar(scale * (1 + beat * 0.05))
+  })
+
+  if (!specimen && !uploadedModel) return null
+  return (
+    <group ref={group} position={position}>
+      {model ? <primitive object={model} /> : null}
+      {specimen && !model
+        ? specimen.primitives.map((primitive, index) => (
+            <BimPrimitiveMesh key={`${specimen.id}-${index}`} primitive={primitive} palette={palette} index={index} />
+          ))
+        : null}
+      {uploadedModel && !model ? (
+        <mesh>
+          <icosahedronGeometry args={[0.45, 1]} />
+          <meshBasicMaterial color={palette.accents[0]} wireframe />
+        </mesh>
+      ) : null}
+    </group>
+  )
 }
 
 function RoomInterior({

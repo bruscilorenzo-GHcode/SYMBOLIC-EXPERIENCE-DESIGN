@@ -10,6 +10,7 @@ import type {
   TouchRegionId,
 } from '@aura-spec/creature'
 import { touchRegionAt } from '@aura-spec/creature'
+import { cellColorAt, type CellGrid } from './creatureMedia'
 
 interface CreatureFieldProps {
   mapping: CreatureMapping
@@ -28,6 +29,8 @@ interface CreatureFieldProps {
   onTouchStart?: (region: TouchRegionId, pointerId: number) => void
   onTouchMove?: (region: TouchRegionId | null, pointerId: number) => void
   onTouchEnd?: (pointerId: number) => void
+  /** Optional image/video sampled cells: the creature's cells are populated by it. */
+  cellGrid?: CellGrid | null
 }
 
 const FN_HUE: Record<LivingFunctionId, number> = {
@@ -80,10 +83,11 @@ export function CreatureField({
   onTouchStart,
   onTouchMove,
   onTouchEnd,
+  cellGrid,
 }: CreatureFieldProps) {
   const canvas = useRef<HTMLCanvasElement | null>(null)
-  const refs = useRef({ mapping, playing, functionId, organismId, conditionId, impact, parameters, fractal, manualEnergy, touchSignals })
-  refs.current = { mapping, playing, functionId, organismId, conditionId, impact, parameters, fractal, manualEnergy, touchSignals }
+  const refs = useRef({ mapping, playing, functionId, organismId, conditionId, impact, parameters, fractal, manualEnergy, touchSignals, cellGrid })
+  refs.current = { mapping, playing, functionId, organismId, conditionId, impact, parameters, fractal, manualEnergy, touchSignals, cellGrid }
   const touchHandlers = useRef({ onTouchStart, onTouchMove, onTouchEnd })
   touchHandlers.current = { onTouchStart, onTouchMove, onTouchEnd }
   const activePointers = useRef(new Map<number, TouchRegionId | null>())
@@ -226,19 +230,55 @@ export function CreatureField({
       ctx.restore()
     }
 
-    const drawCells = (c: Common, p: CreatureParameters): void => {
+    const drawCells = (c: Common, p: CreatureParameters, cells: CellGrid | null): void => {
       const { cx, cy, R, t, hue, fn, cond, m, breath } = c
-      const count = 6 + Math.round(p.tissue * 16 + m.space.density * 10)
-      const baseSize = R * (0.032 + p.metabolism * 0.03 + p.regeneration * 0.025)
+      const count = cells ? 76 : 6 + Math.round(p.tissue * 16 + m.space.density * 10)
+      const baseSize = cells
+        ? R * (0.034 + p.metabolism * 0.012)
+        : R * (0.032 + p.metabolism * 0.03 + p.regeneration * 0.025)
       const dim = fn === 'sleeping' ? 0.5 : 1
       for (let i = 0; i < count; i++) {
         const a = (i / count) * Math.PI * 2 + t * 0.12 + Math.sin(i * 2.7) * 0.3
-        const rr = R * (0.15 + ((i * 11) % 10) / 20)
+        const rr = cells
+          ? R * (0.14 + (((i * 13) % 19) / 19) * 0.94)
+          : R * (0.15 + ((i * 11) % 10) / 20)
         const jitter = cond === 'crisis' ? Math.sin(t * 18 + i) * R * 0.015 : 0
         const x = cx + Math.cos(a) * rr + jitter
         const y = cy + Math.sin(a) * rr + jitter
         const pulse = 0.8 + breath * 0.4
         const size = baseSize * pulse * (cond === 'overwhelming' ? 1.18 : 1)
+        if (cells) {
+          const color = cellColorAt(cells, (x - cx) / (R * 1.16), (y - cy) / (R * 1.16))
+          if (color) {
+            const [r, g, b] = color
+            const sampleGlow = ctx.createRadialGradient(x, y, 0, x, y, size * 2.6)
+            sampleGlow.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${0.95 * dim})`)
+            sampleGlow.addColorStop(1, `rgba(${r >> 1}, ${g >> 1}, ${b >> 1}, 0)`)
+            ctx.shadowBlur = 12
+            ctx.shadowColor = `rgba(${r}, ${g}, ${b}, 0.65)`
+            ctx.fillStyle = sampleGlow
+            ctx.beginPath()
+            ctx.arc(x, y, size * 2.6, 0, Math.PI * 2)
+            ctx.fill()
+            ctx.shadowBlur = 0
+            ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${0.96 * dim})`
+            ctx.beginPath()
+            ctx.arc(x, y, size, 0, Math.PI * 2)
+            ctx.fill()
+            ctx.fillStyle = `rgba(255, 255, 255, ${0.28 * dim})`
+            ctx.beginPath()
+            ctx.arc(x - size * 0.28, y - size * 0.28, size * 0.26, 0, Math.PI * 2)
+            ctx.fill()
+            if (fn === 'reproduction') {
+              const sep = size * (1.6 + Math.sin(t * 1.4 + i) * 0.6)
+              ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${0.5 * dim})`
+              ctx.beginPath()
+              ctx.arc(cx + Math.cos(a + 0.4) * (rr + sep), cy + Math.sin(a + 0.4) * (rr + sep), size * 0.7, 0, Math.PI * 2)
+              ctx.fill()
+            }
+            continue
+          }
+        }
         const glow = ctx.createRadialGradient(x, y, 0, x, y, size * 2.4)
         glow.addColorStop(0, `hsla(${hue + i * 6}, 85%, 72%, ${0.9 * dim})`)
         glow.addColorStop(1, `hsla(${hue + 40}, 70%, 30%, 0)`)
@@ -291,7 +331,7 @@ export function CreatureField({
       const rect = element.getBoundingClientRect()
       const W = rect.width
       const H = rect.height
-      const { mapping: m, functionId: fn, organismId: org, conditionId: cond, impact: hp, playing: live, parameters: p, fractal: fr, manualEnergy } = refs.current
+      const { mapping: m, functionId: fn, organismId: org, conditionId: cond, impact: hp, playing: live, parameters: p, fractal: fr, manualEnergy, cellGrid } = refs.current
       const fnId = fn ?? 'social'
       const hue = (FN_HUE[fnId] + m.sound.baseHz) % 360
       const dark = fn === 'sleeping'
@@ -367,7 +407,7 @@ export function CreatureField({
       else if (org === 'lichen') drawLichen(ctx, common)
       else drawBacterium(ctx, common)
 
-      drawCells(common, p)
+      drawCells(common, p, cellGrid ?? null)
 
       // mouse / touch interference: show the area of the creature being held
       const signals = refs.current.touchSignals ?? []

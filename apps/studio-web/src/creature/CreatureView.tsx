@@ -59,6 +59,7 @@ import { CreatureAudition } from './creatureAudition'
 import { CityMobilityField } from './CityMobilityField'
 import { MIX_BANDS, gainToDb } from './mixBalance'
 import { encodeMp3 } from './mp3Encoder'
+import { BIM_LIBRARY, sampleSourceToGrid, type BimSpecimenId, type CellGrid, type UploadedModel } from './creatureMedia'
 import { HabitatOverlay } from './HabitatOverlay'
 import { HabitatMorphCanvas } from './HabitatMorphCanvas'
 import { HabitatSpaceOverlay } from './HabitatSpace3D'
@@ -169,6 +170,25 @@ export function CreatureView() {
   const [recordInfo, setRecordInfo] = useState<string | null>(null)
   const [recordError, setRecordError] = useState<string | null>(null)
   const [recordFiles, setRecordFiles] = useState<Array<{ label: string; filename: string; blob: Blob }>>([])
+  const [cellGrid, setCellGrid] = useState<CellGrid | null>(null)
+  const [cellPreview, setCellPreview] = useState<{ url: string; kind: 'image' | 'video'; name: string } | null>(null)
+  const [mediaNotice, setMediaNotice] = useState<string | null>(null)
+  const [uploadedModel, setUploadedModel] = useState<UploadedModel | null>(null)
+  const [bimSpecimenId, setBimSpecimenId] = useState<BimSpecimenId | null>(null)
+  const [cameraOpen, setCameraOpen] = useState(false)
+  const [cameraReady, setCameraReady] = useState(false)
+  const [cameraError, setCameraError] = useState<string | null>(null)
+  const [clipRecording, setClipRecording] = useState(false)
+  const [clipSeconds, setClipSeconds] = useState(0)
+  const imageInputRef = useRef<HTMLInputElement | null>(null)
+  const modelInputRef = useRef<HTMLInputElement | null>(null)
+  const cameraVideoRef = useRef<HTMLVideoElement | null>(null)
+  const cameraStreamRef = useRef<MediaStream | null>(null)
+  const cameraRecorderRef = useRef<MediaRecorder | null>(null)
+  const cameraChunksRef = useRef<Blob[]>([])
+  const cameraClipTimerRef = useRef<number | null>(null)
+  const cellUrlRef = useRef<string | null>(null)
+  const mediaVideoRef = useRef<HTMLVideoElement | null>(null)
   const videoFormat = useMemo(() => pickVideoFormat(), [])
   const audition = useRef<CreatureAudition | null>(null)
   const recordRef = useRef<{ mode: 'flac' | 'av'; video: MediaRecorder | null; videoExt: 'mp4' | 'webm'; videoLabel: string; chunksVideo: Blob[]; timer: number; stopTimeout: number; startedAt: number } | null>(null)
@@ -242,6 +262,226 @@ export function CreatureView() {
     }
     audition.current?.stop()
   }, [])
+
+  useEffect(() => () => {
+    cameraStreamRef.current?.getTracks().forEach((track) => track.stop())
+    cameraStreamRef.current = null
+    if (cameraClipTimerRef.current !== null) {
+      window.clearInterval(cameraClipTimerRef.current)
+      cameraClipTimerRef.current = null
+    }
+    const recorder = cameraRecorderRef.current
+    if (recorder && recorder.state !== 'inactive') {
+      try {
+        recorder.stop()
+      } catch {
+        // already stopped
+      }
+    }
+    cameraRecorderRef.current = null
+    if (cellUrlRef.current) {
+      URL.revokeObjectURL(cellUrlRef.current)
+      cellUrlRef.current = null
+    }
+  }, [])
+
+  // Attach the camera stream once the preview video element is mounted.
+  useEffect(() => {
+    const video = cameraVideoRef.current
+    const stream = cameraStreamRef.current
+    if (!cameraOpen || !cameraReady || !video || !stream) return
+    if (video.srcObject !== stream) video.srcObject = stream
+    void video.play().catch(() => {})
+  }, [cameraOpen, cameraReady])
+
+  // A captured clip loops in the preview and keeps populating the cells.
+  useEffect(() => {
+    if (!cellPreview || cellPreview.kind !== 'video') return
+    const sample = (): void => {
+      const video = mediaVideoRef.current
+      if (!video || video.readyState < 2) return
+      const grid = sampleSourceToGrid(video, video.videoWidth || 320, video.videoHeight || 180, 8)
+      if (grid) setCellGrid(grid)
+    }
+    sample()
+    const timer = window.setInterval(sample, 140)
+    return () => window.clearInterval(timer)
+  }, [cellPreview])
+
+  const setPreviewFromUrl = (url: string, kind: 'image' | 'video', name: string): void => {
+    if (cellUrlRef.current && cellUrlRef.current !== url) URL.revokeObjectURL(cellUrlRef.current)
+    cellUrlRef.current = url
+    setCellPreview({ url, kind, name })
+  }
+
+  const loadImageFile = (file: File): void => {
+    const url = URL.createObjectURL(file)
+    const image = new Image()
+    image.onload = () => {
+      const grid = sampleSourceToGrid(image, image.naturalWidth, image.naturalHeight, 8)
+      setCellGrid(grid)
+      setPreviewFromUrl(url, 'image', file.name)
+      setMediaNotice(grid ? null : t('Immagine non leggibile per le cellule.', 'Image could not be read for the cells.'))
+    }
+    image.onerror = () => {
+      URL.revokeObjectURL(url)
+      setMediaNotice(t('Immagine non valida.', 'Invalid image.'))
+    }
+    image.src = url
+  }
+
+  const loadModelFile = async (file: File): Promise<void> => {
+    const name = file.name.toLowerCase()
+    try {
+      if (file.size > 60 * 1024 * 1024) {
+        setMediaNotice(t('Modello troppo grande (max 60 MB).', 'Model too large (max 60 MB).'))
+        return
+      }
+      if (name.endsWith('.obj')) {
+        setUploadedModel({ name: file.name, format: 'obj', data: await file.text() })
+      } else if (name.endsWith('.glb')) {
+        setUploadedModel({ name: file.name, format: 'glb', data: await file.arrayBuffer() })
+      } else if (name.endsWith('.gltf')) {
+        setUploadedModel({ name: file.name, format: 'gltf', data: await file.text() })
+      } else {
+        setMediaNotice(t('Formato 3D supportato: .glb, .gltf, .obj', 'Supported 3D formats: .glb, .gltf, .obj'))
+        return
+      }
+      setBimSpecimenId(null)
+      setMediaNotice(t('Modello 3D caricato: aprilo nella vista 3D Habitat.', '3D model loaded: open it in the 3D Habitat view.'))
+    } catch {
+      setMediaNotice(t('Impossibile leggere il modello 3D.', 'Could not read the 3D model.'))
+    }
+  }
+
+  const openCamera = async (): Promise<void> => {
+    setCameraError(null)
+    setCameraOpen(true)
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error('unsupported')
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false,
+      })
+      cameraStreamRef.current?.getTracks().forEach((track) => track.stop())
+      cameraStreamRef.current = stream
+      setCameraReady(true)
+    } catch {
+      cameraStreamRef.current?.getTracks().forEach((track) => track.stop())
+      cameraStreamRef.current = null
+      setCameraReady(false)
+      setCameraOpen(false)
+      setCameraError(t('Fotocamera non disponibile o permesso negato.', 'Camera unavailable or permission denied.'))
+      setMediaNotice(t('Fotocamera non disponibile o permesso negato.', 'Camera unavailable or permission denied.'))
+    }
+  }
+
+  const stopCamera = (): void => {
+    if (cameraClipTimerRef.current !== null) {
+      window.clearInterval(cameraClipTimerRef.current)
+      cameraClipTimerRef.current = null
+    }
+    const recorder = cameraRecorderRef.current
+    if (recorder && recorder.state !== 'inactive') {
+      try {
+        recorder.stop()
+      } catch {
+        // already stopped
+      }
+    }
+    cameraRecorderRef.current = null
+    cameraStreamRef.current?.getTracks().forEach((track) => track.stop())
+    cameraStreamRef.current = null
+    if (cameraVideoRef.current) cameraVideoRef.current.srcObject = null
+    setCameraReady(false)
+    setCameraOpen(false)
+    setClipRecording(false)
+    setClipSeconds(0)
+  }
+
+  const takePhoto = (): void => {
+    const video = cameraVideoRef.current
+    if (!video || video.readyState < 2) return
+    const width = video.videoWidth || 640
+    const height = video.videoHeight || 360
+    const grid = sampleSourceToGrid(video, width, height, 8)
+    if (grid) setCellGrid(grid)
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const context = canvas.getContext('2d')
+    if (!context) return
+    context.drawImage(video, 0, 0, width, height)
+    canvas.toBlob((blob) => {
+      if (!blob) return
+      const url = URL.createObjectURL(blob)
+      setPreviewFromUrl(url, 'image', `camera-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.jpg`)
+      setMediaNotice(null)
+    }, 'image/jpeg', 0.92)
+  }
+
+  const startClip = (): void => {
+    const stream = cameraStreamRef.current
+    if (!stream || clipRecording) return
+    let recorder: MediaRecorder
+    try {
+      recorder = videoFormat.mime
+        ? new MediaRecorder(stream, { mimeType: videoFormat.mime, videoBitsPerSecond: 4_000_000 })
+        : new MediaRecorder(stream)
+    } catch {
+      try {
+        recorder = new MediaRecorder(stream, { mimeType: 'video/webm' })
+      } catch {
+        recorder = new MediaRecorder(stream)
+      }
+    }
+    cameraChunksRef.current = []
+    recorder.ondataavailable = (event) => {
+      if (event.data.size > 0) cameraChunksRef.current.push(event.data)
+    }
+    recorder.onstop = () => {
+      if (cameraClipTimerRef.current !== null) {
+        window.clearInterval(cameraClipTimerRef.current)
+        cameraClipTimerRef.current = null
+      }
+      const mime = recorder.mimeType || (videoFormat.ext === 'mp4' ? 'video/mp4' : 'video/webm')
+      const blob = new Blob(cameraChunksRef.current, { type: mime })
+      cameraChunksRef.current = []
+      cameraRecorderRef.current = null
+      setClipRecording(false)
+      setClipSeconds(0)
+      if (blob.size === 0) return
+      const url = URL.createObjectURL(blob)
+      const ext = mime.includes('mp4') ? 'mp4' : 'webm'
+      setPreviewFromUrl(url, 'video', `camera-clip-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.${ext}`)
+      setMediaNotice(null)
+    }
+    cameraRecorderRef.current = recorder
+    recorder.start()
+    setClipRecording(true)
+    setClipSeconds(0)
+    const startedAt = Date.now()
+    cameraClipTimerRef.current = window.setInterval(() => {
+      const elapsed = (Date.now() - startedAt) / 1000
+      setClipSeconds(Math.min(3, elapsed))
+      if (elapsed >= 3 && recorder.state !== 'inactive') recorder.stop()
+    }, 80)
+  }
+
+  const stopClip = (): void => {
+    const recorder = cameraRecorderRef.current
+    if (recorder && recorder.state !== 'inactive') recorder.stop()
+  }
+
+  const clearCellMedia = (): void => {
+    if (cellUrlRef.current) {
+      URL.revokeObjectURL(cellUrlRef.current)
+      cellUrlRef.current = null
+    }
+    setCellPreview(null)
+    setCellGrid(null)
+    setMediaNotice(null)
+  }
 
   // Endless generation: the fractal form and the microtonal spectrum mutate
   // together, so the session never repeats.
@@ -836,6 +1076,132 @@ export function CreatureView() {
               </label>
             ))}
           </div>
+          <div className="cr-media-panel">
+            <p className="cr-eyebrow">{t('Campo visivo · immagine, 3D, BIM, camera', 'Visual field · image, 3D, BIM, camera')}</p>
+            <div className="cr-media-buttons">
+              <button type="button" className="cr-media-btn" onClick={() => imageInputRef.current?.click()}>
+                {t('Immagine 2D', '2D image')}
+              </button>
+              <button type="button" className="cr-media-btn" onClick={() => modelInputRef.current?.click()}>
+                {t('Modello 3D', '3D model')}
+              </button>
+              <button
+                type="button"
+                className={`cr-media-btn${cameraOpen ? ' is-active' : ''}`}
+                onClick={() => (cameraOpen ? stopCamera() : void openCamera())}
+              >
+                {cameraOpen ? t('Chiudi camera', 'Close camera') : t('Camera', 'Camera')}
+              </button>
+            </div>
+            <input
+              ref={imageInputRef}
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                if (file) loadImageFile(file)
+                event.currentTarget.value = ''
+              }}
+            />
+            <input
+              ref={modelInputRef}
+              type="file"
+              accept=".glb,.gltf,.obj,model/gltf-binary,model/gltf+json"
+              hidden
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                if (file) void loadModelFile(file)
+                event.currentTarget.value = ''
+              }}
+            />
+            <label className="cr-media-select">
+              <span>{t('Libreria BIM', 'BIM library')}</span>
+              <select
+                value={bimSpecimenId ?? ''}
+                onChange={(event) => {
+                  const id = (event.target.value || null) as BimSpecimenId | null
+                  setBimSpecimenId(id)
+                  if (id) setUploadedModel(null)
+                  setMediaNotice(null)
+                }}
+              >
+                <option value="">{t('— nessuno —', '— none —')}</option>
+                {BIM_LIBRARY.map((spec) => (
+                  <option key={spec.id} value={spec.id}>{pick(spec.label)}</option>
+                ))}
+              </select>
+            </label>
+            {bimSpecimenId ? (
+              <p className="cr-media-note">
+                {pick(BIM_LIBRARY.find((spec) => spec.id === bimSpecimenId)?.summary ?? { it: '', en: '' })}
+                {' · '}{t('visibile nella vista 3D Habitat', 'visible in the 3D Habitat view')}
+              </p>
+            ) : null}
+            {uploadedModel ? (
+              <p className="cr-media-note">
+                {t('3D', '3D')}: {uploadedModel.name} · {t('visibile nella vista 3D Habitat', 'visible in the 3D Habitat view')}{' '}
+                <button type="button" className="cr-media-remove" onClick={() => setUploadedModel(null)}>✕</button>
+              </p>
+            ) : null}
+            {cameraOpen ? (
+              <div className="cr-camera">
+                <video ref={cameraVideoRef} className="cr-camera-video" muted playsInline autoPlay />
+                {cameraError ? <p className="cr-record-error">{cameraError}</p> : null}
+                <div className="cr-camera-actions">
+                  <button type="button" className="cr-media-btn" onClick={takePhoto} disabled={!cameraReady || clipRecording}>
+                    {t('Scatta foto', 'Take photo')}
+                  </button>
+                  {clipRecording ? (
+                    <button type="button" className="cr-media-btn is-active" onClick={stopClip}>
+                      {t(`■ Stop · ${clipSeconds.toFixed(1)}s`, `■ Stop · ${clipSeconds.toFixed(1)}s`)}
+                    </button>
+                  ) : (
+                    <button type="button" className="cr-media-btn" onClick={startClip} disabled={!cameraReady}>
+                      {t('● Clip 3s', '● 3s clip')}
+                    </button>
+                  )}
+                </div>
+                <p className="cr-media-note">
+                  {t('Il video si ferma da solo a 3 secondi. Foto e clip popolano le cellule.', 'Video stops by itself at 3 seconds. Photo and clip populate the cells.')}
+                </p>
+              </div>
+            ) : null}
+            {cellPreview ? (
+              <div className="cr-media-preview">
+                {cellPreview.kind === 'image' ? (
+                  <img src={cellPreview.url} alt={cellPreview.name} />
+                ) : (
+                  <video
+                    ref={mediaVideoRef}
+                    src={cellPreview.url}
+                    muted
+                    loop
+                    playsInline
+                    autoPlay
+                    onLoadedData={(event) => void event.currentTarget.play().catch(() => {})}
+                  />
+                )}
+                <div className="cr-media-preview-meta">
+                  <small>{cellPreview.name}</small>
+                  <a className="cr-media-download" href={cellPreview.url} download={cellPreview.name} title={t('Scarica', 'Download')}>⬇</a>
+                  <button
+                    type="button"
+                    className="cr-media-remove"
+                    onClick={clearCellMedia}
+                    title={t('Rimuovi immagine', 'Remove image')}
+                  >
+                    ✕
+                  </button>
+                </div>
+                <p className="cr-media-note">
+                  {t('Cellule popolate dall’immagine', 'Cells populated by the image')}
+                  {cellGrid ? ` · ${cellGrid.size}×${cellGrid.size}` : ''}
+                </p>
+              </div>
+            ) : null}
+            {mediaNotice ? <p className="cr-media-note">{mediaNotice}</p> : null}
+          </div>
           <div className="cr-actions">
             <button type="button" className={`cr-listen${playing ? ' is-playing' : ''}`} onClick={() => void toggleAudio()} aria-pressed={playing}>
               <span aria-hidden="true">{playing ? 'Ⅱ' : '▶'}</span>
@@ -907,6 +1273,7 @@ export function CreatureView() {
             fractal={variation.fractal}
             manualEnergy={Math.max(disruptLevel, touchSignals.reduce((max, signal) => Math.max(max, signal.level), 0))}
             touchSignals={touchSignals}
+            cellGrid={cellGrid}
             onTouchStart={startTouch}
             onTouchMove={moveTouch}
             onTouchEnd={releaseTouch}
@@ -1150,6 +1517,8 @@ export function CreatureView() {
           lang={lang}
           initialVariant={panel === 'city' ? 'street' : 'habitat'}
           disruptLevel={disruptLevel}
+          bimSpecimenId={bimSpecimenId}
+          uploadedModel={uploadedModel}
           lastDisrupt={lastDisrupt}
           onDisrupt={triggerDisrupt}
           onStreetDisrupt={triggerStreetDisrupt}
