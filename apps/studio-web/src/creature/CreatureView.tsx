@@ -58,7 +58,7 @@ import { CreatureField } from './CreatureField'
 import { CreatureAudition } from './creatureAudition'
 import { CityMobilityField } from './CityMobilityField'
 import { MIX_BANDS, gainToDb } from './mixBalance'
-import { encodeFlac } from './flacEncoder'
+import { encodeMp3 } from './mp3Encoder'
 import { HabitatOverlay } from './HabitatOverlay'
 import { HabitatMorphCanvas } from './HabitatMorphCanvas'
 import { HabitatSpaceOverlay } from './HabitatSpace3D'
@@ -445,20 +445,18 @@ export function CreatureView() {
     const pcm = await audition.current?.stopPcmCapture()
     if (pcm) {
       try {
-        const bytes = encodeFlac(pcm, 24)
-        const channels = pcm.channels.length
-        const frames = pcm.channels[0]?.length ?? 0
-        const blob = new Blob([bytes.buffer as ArrayBuffer], { type: 'audio/flac' })
-        const filename = `creature-audio-${stamp}.flac`
+        const encoded = encodeMp3(pcm, 320)
+        const blob = new Blob([encoded.bytes.buffer as ArrayBuffer], { type: 'audio/mpeg' })
+        const filename = `creature-audio-${stamp}.mp3`
         files.push({
-          label: `FLAC 24-bit · ${(bytes.length / 1048576).toFixed(1)} MB`,
+          label: `MP3 ${encoded.kbps} kbps · ${(blob.size / 1048576).toFixed(1)} MB`,
           filename,
           blob,
         })
         info.push(
           t(
-            `FLAC 24-bit · ${pcm.sampleRate} Hz · ${channels === 2 ? 'stereo' : channels === 1 ? 'mono' : `${channels} canali`} · ${(bytes.length / 1048576).toFixed(1)} MB · ${(frames / pcm.sampleRate).toFixed(1)} s`,
-            `FLAC 24-bit · ${pcm.sampleRate} Hz · ${channels === 2 ? 'stereo' : channels === 1 ? 'mono' : `${channels} channels`} · ${(bytes.length / 1048576).toFixed(1)} MB · ${(frames / pcm.sampleRate).toFixed(1)} s`,
+            `MP3 ${encoded.kbps} kbps · ${encoded.sampleRate} Hz · ${encoded.channels === 2 ? 'stereo' : 'mono'} · ${(blob.size / 1048576).toFixed(1)} MB · ${(encoded.frames / encoded.sampleRate).toFixed(1)} s`,
+            `MP3 ${encoded.kbps} kbps · ${encoded.sampleRate} Hz · ${encoded.channels === 2 ? 'stereo' : 'mono'} · ${(blob.size / 1048576).toFixed(1)} MB · ${(encoded.frames / encoded.sampleRate).toFixed(1)} s`,
           ),
         )
       } catch (error) {
@@ -851,8 +849,8 @@ export function CreatureView() {
                 onChange={(event) => setRecordMode(event.target.value as 'flac' | 'av')}
                 aria-label={t('Formato di registrazione', 'Recording format')}
               >
-                <option value="flac">{t('Solo audio · FLAC 24-bit', 'Audio only · FLAC 24-bit')}</option>
-                <option value="av">{t(`Audio + video · ${videoFormat.label} (+ FLAC)`, `Audio + video · ${videoFormat.label} (+ FLAC)`)}</option>
+                <option value="flac">{t('Solo audio · MP3 320 kbps', 'Audio only · MP3 320 kbps')}</option>
+                <option value="av">{t(`Audio + video · ${videoFormat.label} (+ MP3)`, `Audio + video · ${videoFormat.label} (+ MP3)`)}</option>
               </select>
               <button
                 type="button"
@@ -862,8 +860,8 @@ export function CreatureView() {
                 {recording
                   ? t(`■ Ferma e scarica · ${recordSeconds}s`, `■ Stop and download · ${recordSeconds}s`)
                   : recordMode === 'flac'
-                    ? t('● Registra audio (FLAC)', '● Record audio (FLAC)')
-                    : t(`● Registra sessione (${videoFormat.label} + FLAC)`, `● Record session (${videoFormat.label} + FLAC)`)}
+                    ? t('● Registra audio (MP3 320 kbps)', '● Record audio (MP3 320 kbps)')
+                    : t(`● Registra sessione (${videoFormat.label} + MP3)`, `● Record session (${videoFormat.label} + MP3)`)}
               </button>
             </div>
             {recordInfo ? <p className="cr-record-info">{recordInfo}</p> : null}

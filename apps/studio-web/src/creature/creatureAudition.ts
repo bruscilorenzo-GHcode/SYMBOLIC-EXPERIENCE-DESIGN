@@ -215,7 +215,7 @@ export class CreatureAudition {
 
   /**
    * Lossless PCM capture of the audible output (post master gain and
-   * compressor) for FLAC recording. Uses an AudioWorklet when available and
+   * compressor) for lossless capture (MP3 encoding). Uses an AudioWorklet when available and
    * falls back to a ScriptProcessor. Returns the sample rate and channel count.
    */
   async startPcmCapture(): Promise<{ sampleRate: number; channels: number } | null> {
@@ -315,7 +315,7 @@ registerProcessor('creature-pcm-capture', CreaturePcmCaptureProcessor);`
     return { sampleRate: context.sampleRate, channels: 2 }
   }
 
-  /** Stop the PCM capture and return planar channels ready for FLAC encoding. */
+  /** Stop the PCM capture and return planar channels ready for MP3 encoding. */
   async stopPcmCapture(): Promise<{ sampleRate: number; channels: Float32Array[] } | null> {
     if (!this.captureNode) return null
     if (this.captureNode instanceof AudioWorkletNode) {
