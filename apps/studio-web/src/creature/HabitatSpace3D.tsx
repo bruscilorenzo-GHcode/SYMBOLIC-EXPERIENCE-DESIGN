@@ -52,6 +52,19 @@ export interface StreetPointer {
   active: boolean
 }
 
+export interface VertigoControl {
+  yaw: number
+  pitch: number
+  roll: number
+  targetYaw: number
+  targetPitch: number
+  targetRoll: number
+  zoom: number
+  dragging: boolean
+  lastX: number
+  lastY: number
+}
+
 interface SpaceProps {
   mapping: CreatureMapping
   correlation: HabitatCorrelation
@@ -97,9 +110,31 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
   const [drawing, setDrawing] = useState<Array<[number, number]> | null>(null)
   const drawingRef = useRef<Array<[number, number]>>([])
   const [streetPulse, setStreetPulse] = useState(0)
+  const [insideZone, setInsideZone] = useState<HumanFunctionZone | null>(null)
+  const [insideTick, setInsideTick] = useState(0)
+  const [vertigo, setVertigo] = useState(0.65)
   const habitatWarp = useRef<HabitatWarp>({ holding: false, targetX: 0, targetY: 0, targetEnergy: 0, energy: 0 })
   const plasmaPointer = useRef<number | null>(null)
   const streetPointer = useRef<StreetPointer>({ x: 0.5, y: 0.5, down: false, active: false })
+  const vertigoControl = useRef<VertigoControl>({
+    yaw: 0,
+    pitch: 0,
+    roll: 0,
+    targetYaw: 0,
+    targetPitch: 0,
+    targetRoll: 0,
+    zoom: 1,
+    dragging: false,
+    lastX: 0,
+    lastY: 0,
+  })
+  const insideRef = useRef<HumanFunctionZone | null>(null)
+  insideRef.current = insideZone
+  const exitInsideRef = useRef<() => void>(() => {})
+  exitInsideRef.current = () => {
+    setInsideZone(null)
+    setInsideTick((value) => value + 1)
+  }
   const [clones, setClones] = useState<Record<string, number>>({})
   const [abstractZones, setAbstractZones] = useState<Record<string, number>>({})
   const [coverage, setCoverage] = useState(0)
@@ -139,7 +174,9 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') closeRef.current()
+      if (event.key !== 'Escape') return
+      if (insideRef.current) exitInsideRef.current()
+      else closeRef.current()
     }
     window.addEventListener('keydown', onKey)
     document.body.classList.add('cr-space-open')
@@ -183,6 +220,7 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
     drawingRef.current = []
     setPatchMode(false)
     setPlasmaMode(false)
+    setInsideZone(null)
     plasmaPointer.current = null
     habitatWarp.current = { holding: false, targetX: 0, targetY: 0, targetEnergy: 0, energy: 0 }
     streetPointer.current = { x: 0.5, y: 0.5, down: false, active: false }
@@ -220,6 +258,25 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
     space.onProliferate?.()
     setDisruptTick((value) => value + 1)
     setEvents((previous) => [`SHAPE · ${t('habitat muta', 'habitat morphs')}`, ...previous].slice(0, 3))
+  }
+
+  const enterHabitat = (zone: HumanFunctionZone): void => {
+    const control = vertigoControl.current
+    control.yaw = 0
+    control.pitch = 0
+    control.roll = 0
+    control.targetYaw = 0
+    control.targetPitch = 0
+    control.targetRoll = 0
+    control.zoom = 1
+    control.dragging = false
+    setInsideZone(zone)
+    setEvents((previous) => [`INSIDE · ${HABITAT_ORGANS[zone].metaphor.en}`, ...previous].slice(0, 3))
+    space.onDisrupt?.(zone)
+    space.onProliferate?.()
+    setClones((previous) => ({ ...previous, [zone]: Math.min(6, (previous[zone] ?? 0) + 1) }))
+    setDisruptTick((value) => value + 1)
+    recordGesture({ kind: 'disrupt', zone })
   }
 
   const finishPatch = (): void => {
@@ -401,6 +458,8 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
               onDisrupt={handleDisrupt}
               warpRef={habitatWarp}
               onMorph={handleHabitatMorph}
+              insideZone={insideZone}
+              onEnter={enterHabitat}
             />
           ) : (
             <StreetScene
@@ -422,7 +481,7 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
           )}
           <OrbitControls
             makeDefault
-            enabled={!patchMode}
+            enabled={!patchMode && !insideZone}
             enablePan
             enableDamping={false}
             minDistance={variant === 'street' ? 1.5 : 1.2}
@@ -432,16 +491,63 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
               cancelRig.current = true
             }}
           />
-          <CameraRig
-            target={
-              variant === 'habitat'
-                ? HABITAT_PRESETS[habitatPreset]
-                : STREET_PRESETS[streetPreset]
-            }
-            cancel={cancelRig}
-            presetKey={variant === 'habitat' ? habitatPreset : streetPreset}
-          />
+          {insideZone && variant === 'habitat' ? (
+            <VertigoRig zone={insideZone} vertigo={vertigo} control={vertigoControl} />
+          ) : (
+            <CameraRig
+              target={
+                variant === 'habitat'
+                  ? HABITAT_PRESETS[habitatPreset]
+                  : STREET_PRESETS[streetPreset]
+              }
+              cancel={cancelRig}
+              presetKey={variant === 'habitat' ? `${habitatPreset}-${insideTick}` : streetPreset}
+            />
+          )}
         </Canvas>
+
+        {insideZone ? (
+          <div
+            className="hsp3d-vertigo"
+            onPointerDown={(event) => {
+              const control = vertigoControl.current
+              control.dragging = true
+              control.lastX = event.clientX
+              control.lastY = event.clientY
+              try {
+                event.currentTarget.setPointerCapture(event.pointerId)
+              } catch {
+                // ignore capture failures
+              }
+            }}
+            onPointerMove={(event) => {
+              const control = vertigoControl.current
+              if (!control.dragging) return
+              const dx = event.clientX - control.lastX
+              const dy = event.clientY - control.lastY
+              control.lastX = event.clientX
+              control.lastY = event.clientY
+              control.targetYaw += dx * 0.012
+              control.targetPitch = Math.max(-1.4, Math.min(1.4, control.targetPitch + dy * 0.008))
+              control.targetRoll = Math.max(-2.4, Math.min(2.4, control.targetRoll + dx * 0.004))
+            }}
+            onPointerUp={(event) => {
+              vertigoControl.current.dragging = false
+              try {
+                event.currentTarget.releasePointerCapture(event.pointerId)
+              } catch {
+                // ignore
+              }
+            }}
+            onPointerCancel={() => {
+              vertigoControl.current.dragging = false
+            }}
+            onWheel={(event) => {
+              const control = vertigoControl.current
+              control.zoom = Math.max(0.5, Math.min(1.9, control.zoom - event.deltaY * 0.0012))
+            }}
+          />
+        ) : null}
 
         <svg className={`hsp3d-lines${loopOn ? ' is-looping' : ''}`} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" data-tick={loopTick}>
           {lines.map((patch, index) => {
@@ -561,7 +667,7 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
             }}
           />
         ) : null}
-        <div className="hsp3d-hud">
+        <div className={`hsp3d-hud${insideZone ? ' is-hidden' : ''}`}>
           {variant === 'habitat' ? (
             <>
               <p className="hsp3d-title">{habitatPreset === 'inhabit' ? "INSIDE THE CREATURE" : `HABITAT 3D // ${layout.label.en.toUpperCase()}`}</p>
@@ -621,7 +727,42 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
           )}
         </div>
 
-        <div className="hsp3d-variant" role="group" aria-label={t('Vista', 'View')}>
+        {insideZone ? (
+          <div className="hsp3d-hud hsp3d-inside-panel">
+            <p className="hsp3d-title">INSIDE THE HABITAT // {HABITAT_ORGANS[insideZone].metaphor.en.toUpperCase()}</p>
+            <p className="hsp3d-sub">
+              {(() => {
+                const label = HUMAN_FUNCTION_ZONES.find((zone) => zone.id === insideZone)?.label
+                return label ? (space.lang === 'it' ? label.it : label.en) : insideZone
+              })()}
+              {' · '}{t('vertigine', 'vertigo')} {Math.round(vertigo * 100)}%
+            </p>
+            <label className="hsp3d-vertigo-slider">
+              <span>{t('Vertigine', 'Vertigo')}</span>
+              <input
+                type="range"
+                min="0"
+                max="1"
+                step="0.01"
+                value={vertigo}
+                onChange={(event) => setVertigo(Number(event.target.value))}
+              />
+            </label>
+            <div className="hsp3d-inside-actions">
+              <button type="button" onClick={() => exitInsideRef.current()}>
+                {t('← Esci dall’habitat', '← Exit habitat')}
+              </button>
+            </div>
+            <p className="hsp3d-small">
+              {t('Trascina: gira e inclina · rotella: zoom · Esc: esci', 'Drag: spin and tilt · wheel: zoom · Esc: exit')}
+            </p>
+            <ul className="hsp3d-events">
+              {events.slice(0, 3).map((event, index) => <li key={`${event}-${index}`}>{event}</li>)}
+            </ul>
+          </div>
+        ) : null}
+
+        <div className={`hsp3d-variant${insideZone ? ' is-hidden' : ''}`} role="group" aria-label={t('Vista', 'View')}>
           <button type="button" className={variant === 'habitat' ? 'is-active' : ''} onClick={() => switchVariant('habitat')}>
             {t('Habitat', 'Habitat')}
           </button>
@@ -630,7 +771,7 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
           </button>
         </div>
 
-        <div className="hsp3d-patchbar" role="group" aria-label={t('Linee e glitch', 'Lines and glitch')}>
+        <div className={`hsp3d-patchbar${insideZone ? ' is-hidden' : ''}`} role="group" aria-label={t('Linee e glitch', 'Lines and glitch')}>
           <button
             type="button"
             className={patchMode ? 'is-active' : ''}
@@ -642,17 +783,29 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
             {patchMode ? t('Traccia: ON', 'Draw: ON') : t('Traccia linee', 'Draw lines')}
           </button>
           {variant === 'habitat' ? (
-            <button
-              type="button"
-              className={plasmaMode ? 'is-active' : ''}
-              onClick={() => {
-                setPlasmaMode((value) => !value)
-                setPatchMode(false)
-              }}
-              title={t('Trascina per deformare l’habitat', 'Drag to reshape the habitat')}
-            >
-              {plasmaMode ? t('Plasma: ON', 'Plasma: ON') : 'Plasma'}
-            </button>
+            <>
+              <button
+                type="button"
+                className={plasmaMode ? 'is-active' : ''}
+                onClick={() => {
+                  setPlasmaMode((value) => !value)
+                  setPatchMode(false)
+                }}
+                title={t('Trascina per deformare l’habitat', 'Drag to reshape the habitat')}
+              >
+                {plasmaMode ? t('Plasma: ON', 'Plasma: ON') : 'Plasma'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const activeZone = HUMAN_FUNCTION_ZONES.find((zone) => zone.functionId === space.functionId)?.id ?? 'rest'
+                  enterHabitat(activeZone)
+                }}
+                title={t('Entra nell’habitat (o doppio click su un organo)', 'Go inside the habitat (or double-click an organ)')}
+              >
+                {t('Entra', 'Go inside')}
+              </button>
+            </>
           ) : null}
           <button
             type="button"
@@ -670,7 +823,7 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
           </button>
         </div>
 
-        <div className="hsp3d-presets" role="group" aria-label={t('Viste', 'Views')}>
+        <div className={`hsp3d-presets${insideZone ? ' is-hidden' : ''}`} role="group" aria-label={t('Viste', 'Views')}>
           {variant === 'habitat'
             ? (['inhabit', 'outside', 'inside', 'focus'] as const).map((id) => (
                 <button key={id} type="button" className={habitatPreset === id ? 'is-active' : ''} onClick={() => changeHabitatPreset(id)}>
@@ -687,8 +840,8 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
         <div className="hsp3d-disrupt" style={{ opacity: (space.disruptLevel ?? 0) * 0.35 }} aria-hidden="true" />
         <p className="hsp3d-hint">
           {t(
-            'Trascina per esplorare · clicca organi o strada per un glitch · Traccia linee (cerchi chiusi = ritmo) · Habitat: Plasma per deformare, linee per piegare le stanze · Strada: mouse e linee fondono i veicoli · Loop · ESC',
-            'Drag to explore · click organs or street for a glitch · Draw lines (closed loops = rhythm) · Habitat: Plasma to reshape, lines bend the rooms · Street: mouse and lines fuse vehicles · Loop · ESC',
+            'Trascina per esplorare · clicca organi o strada per un glitch · Doppio click su un organo o “Entra”: dentro l’habitat · Traccia linee (cerchi chiusi = ritmo) · Habitat: Plasma per deformare · Strada: mouse e linee fondono i veicoli · ESC',
+            'Drag to explore · click organs or street for a glitch · Double-click an organ or “Go inside” to enter a habitat · Draw lines (closed loops = rhythm) · Habitat: Plasma to reshape · Street: mouse and lines fuse vehicles · ESC',
           )}
         </p>
         <div className="hsp3d-scan" aria-hidden="true" />
@@ -718,6 +871,8 @@ function HabitatScene({
   onDisrupt,
   warpRef,
   onMorph,
+  insideZone,
+  onEnter,
 }: {
   mapping: CreatureMapping
   correlation: HabitatCorrelation
@@ -738,6 +893,8 @@ function HabitatScene({
   onDisrupt: (zone: HumanFunctionZone) => void
   warpRef: React.MutableRefObject<HabitatWarp>
   onMorph: (nx?: number, nz?: number) => void
+  insideZone: HumanFunctionZone | null
+  onEnter: (zone: HumanFunctionZone) => void
 }) {
   const house = useRef<THREE.Group>(null)
   const chamberRefs = useRef<Array<THREE.Group | null>>([])
@@ -890,6 +1047,7 @@ function HabitatScene({
             abstractLevel={abstractZones[zone.id] ?? 0}
             energy={mapping.sound.energy}
             onDisrupt={onDisrupt}
+            onEnter={() => onEnter(zone.id)}
           />
         </group>
       ))}
@@ -899,6 +1057,7 @@ function HabitatScene({
       <Garden gardenId={gardenId} correlation={correlation.gardens[gardenId]} palette={palette} />
       <CreatureCore mapping={mapping} impact={impact} functionId={functionId} conditionId={conditionId} pulse={pulse} palette={palette} />
       <Modulor palette={palette} />
+      {insideZone ? <RoomInterior zone={insideZone} palette={palette} pulse={pulse} /> : null}
 
       {conditionId === 'disruption'
         ? Array.from({ length: 7 }, (_, i) => (
@@ -927,6 +1086,7 @@ function OrganChamber({
   abstractLevel,
   energy,
   onDisrupt,
+  onEnter,
 }: {
   zone: { id: HumanFunctionZone; label: { it: string; en: string }; functionId: LivingFunctionId }
   index: number
@@ -942,6 +1102,7 @@ function OrganChamber({
   abstractLevel: number
   energy: number
   onDisrupt: (zone: HumanFunctionZone) => void
+  onEnter?: () => void
 }) {
   const group = useRef<THREE.Group>(null)
   const organWrap = useRef<THREE.Group>(null)
@@ -993,6 +1154,10 @@ function OrganChamber({
       onClick={(event) => {
         event.stopPropagation()
         onDisrupt(zone.id)
+      }}
+      onDoubleClick={(event) => {
+        event.stopPropagation()
+        onEnter?.()
       }}
       onPointerOver={(event) => {
         event.stopPropagation()
@@ -2290,6 +2455,140 @@ const STREET_PRESETS: Record<StreetPreset, { position: [number, number, number];
   traffic: { position: [2.4, 1.2, 2.6], target: [0, 1, 0] },
 }
 
+function RoomInterior({
+  zone,
+  palette,
+  pulse,
+}: {
+  zone: HumanFunctionZone
+  palette: CreaturePalette
+  pulse: React.MutableRefObject<number>
+}) {
+  const group = useRef<THREE.Group>(null)
+  const zoneIndex = HUMAN_FUNCTION_ZONES.findIndex((item) => item.id === zone)
+  const [x, z] = ROOM_POS[zone]
+  const motes = useMemo(
+    () =>
+      Array.from({ length: 34 }, (_, i) => {
+        const a = (i / 34) * Math.PI * 2 + (i % 5) * 0.4
+        const r = 0.55 + ((i * 7) % 11) * 0.14
+        return {
+          angle: a,
+          radius: r,
+          height: -0.35 + ((i * 5) % 9) * 0.16,
+          size: 0.025 + (i % 4) * 0.012,
+          phase: i * 0.7,
+        }
+      }),
+    [],
+  )
+  useFrame((state, delta) => {
+    if (!group.current) return
+    const beat = (Math.sin(pulse.current * Math.PI * 2) + 1) / 2
+    group.current.rotation.y += delta * (0.2 + beat * 0.5)
+    group.current.rotation.x = Math.sin(state.clock.elapsedTime * 0.35) * 0.2
+    group.current.children.forEach((child, index) => {
+      if (index > 3) child.position.y += Math.sin(state.clock.elapsedTime * 0.9 + index) * delta * 0.08
+    })
+  })
+  return (
+    <group position={[x, 0.72, z]}>
+      <group ref={group}>
+        <mesh>
+          <sphereGeometry args={[2.2, 20, 14]} />
+          <meshBasicMaterial color={palette.rooms[Math.max(0, zoneIndex) % palette.rooms.length]} wireframe transparent opacity={0.2} />
+        </mesh>
+        {[0.85, 1.3, 1.75].map((radius, i) => (
+          <mesh key={radius} rotation={[i * 0.7, i * 0.5, i * 0.4]}>
+            <torusGeometry args={[radius, 0.022, 5, 40]} />
+            <meshBasicMaterial color={palette.accents[i % palette.accents.length]} transparent opacity={0.55} />
+          </mesh>
+        ))}
+        {motes.map((mote, i) => (
+          <mesh
+            key={i}
+            position={[
+              Math.cos(mote.angle + mote.phase) * mote.radius,
+              mote.height,
+              Math.sin(mote.angle + mote.phase) * mote.radius,
+            ]}
+          >
+            <sphereGeometry args={[mote.size, 6, 5]} />
+            <meshBasicMaterial color={i % 2 === 0 ? palette.accents[i % palette.accents.length] : palette.human} transparent opacity={0.75} />
+          </mesh>
+        ))}
+      </group>
+    </group>
+  )
+}
+
+function VertigoRig({
+  zone,
+  vertigo,
+  control,
+}: {
+  zone: HumanFunctionZone
+  vertigo: number
+  control: React.MutableRefObject<VertigoControl>
+}) {
+  const camera = useThree((state) => state.camera) as THREE.PerspectiveCamera
+  const [rx, rz] = ROOM_POS[zone]
+  const center = useMemo(() => new THREE.Vector3(rx, 0.72, rz), [rx, rz])
+  const start = useRef<{ position: THREE.Vector3; quaternion: THREE.Quaternion; fov: number; time: number } | null>(null)
+  const targetPos = useMemo(() => new THREE.Vector3(), [])
+  const targetQuat = useMemo(() => new THREE.Quaternion(), [])
+  const rollQuat = useMemo(() => new THREE.Quaternion(), [])
+  const lookMatrix = useMemo(() => new THREE.Matrix4(), [])
+  const up = useMemo(() => new THREE.Vector3(0, 1, 0), [])
+  const zAxis = useMemo(() => new THREE.Vector3(0, 0, 1), [])
+
+  useFrame((state, delta) => {
+    if (!start.current) {
+      start.current = {
+        position: camera.position.clone(),
+        quaternion: camera.quaternion.clone(),
+        fov: camera.fov,
+        time: state.clock.elapsedTime,
+      }
+    }
+    const c = control.current
+    const smooth = Math.min(1, delta * 5)
+    c.yaw += (c.targetYaw - c.yaw) * smooth
+    c.pitch += (c.targetPitch - c.pitch) * smooth
+    c.roll += (c.targetRoll - c.roll) * Math.min(1, delta * 4)
+    const elapsed = state.clock.elapsedTime - start.current.time
+    const progress = Math.min(1, elapsed / 1.6)
+    const ease = progress < 0.5 ? 4 * progress ** 3 : 1 - (-2 * progress + 2) ** 3 / 2
+    const time = state.clock.elapsedTime
+    const autoSpin = (0.22 + vertigo * 0.75) * (c.dragging ? 1.5 : 1)
+    const angle = c.targetYaw + time * autoSpin
+    const radius = Math.max(0.45, 1.05 + (c.zoom - 1) * 0.85)
+    const height = Math.max(
+      0.16,
+      0.72 + Math.sin(time * 0.9) * 0.3 * (0.3 + vertigo) + c.pitch * 0.5 + Math.sin(time * 2.1) * 0.04 * vertigo,
+    )
+    targetPos.set(center.x + Math.cos(angle) * radius, height, center.z + Math.sin(angle) * radius)
+    lookMatrix.lookAt(targetPos, center, up)
+    targetQuat.setFromRotationMatrix(lookMatrix)
+    const spiral = progress < 1 ? Math.sin(progress * Math.PI * 2) * 1.05 * (1 - progress * 0.35) : 0
+    const roll = c.roll + Math.sin(time * 1.17) * (0.16 + vertigo * 0.42) + spiral
+    rollQuat.setFromAxisAngle(zAxis, roll)
+    targetQuat.multiply(rollQuat)
+    const insideFov = 88 + vertigo * 16 + Math.sin(time * 0.7) * 3 * vertigo
+    if (progress < 1 && start.current) {
+      camera.position.lerpVectors(start.current.position, targetPos, ease)
+      camera.quaternion.slerpQuaternions(start.current.quaternion, targetQuat, ease)
+      camera.fov = THREE.MathUtils.lerp(start.current.fov, insideFov, ease)
+    } else {
+      camera.position.lerp(targetPos, Math.min(1, delta * 6))
+      camera.quaternion.slerp(targetQuat, Math.min(1, delta * 6))
+      camera.fov += (insideFov - camera.fov) * Math.min(1, delta * 4)
+    }
+    camera.updateProjectionMatrix()
+  })
+  return null
+}
+
 function CameraRig({
   target,
   cancel,
@@ -2320,6 +2619,11 @@ function CameraRig({
     if (!flying.current || cancel.current) return
     const alpha = 1 - Math.exp(-delta / 0.35)
     camera.position.lerp(goalPosition, alpha)
+    const perspective = camera as THREE.PerspectiveCamera
+    if (typeof perspective.fov === 'number' && Math.abs(perspective.fov - 68) > 0.01) {
+      perspective.fov += (68 - perspective.fov) * alpha
+      perspective.updateProjectionMatrix()
+    }
     if (controls) {
       controls.target.lerp(goalTarget, alpha)
       controls.update()

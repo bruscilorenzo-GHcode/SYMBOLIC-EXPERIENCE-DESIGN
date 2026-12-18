@@ -1391,3 +1391,92 @@ body.cr-space-open {
   background: rgba(57, 255, 136, 0.2);
   color: #d8ffe8;
 }
+
+
+/* Inside the habitat: vertigo camera control */
+.hsp3d .is-hidden {
+  display: none !important;
+}
+
+.hsp3d-vertigo {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  cursor: grab;
+  touch-action: none;
+  background: radial-gradient(circle at 50% 50%, transparent 42%, rgba(0, 0, 0, 0.34) 100%);
+}
+
+.hsp3d-vertigo:active {
+  cursor: grabbing;
+}
+
+.hsp3d-vertigo::after {
+  content: '';
+  position: absolute;
+  inset: -25%;
+  pointer-events: none;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0 28deg,
+    rgba(255, 45, 149, 0.09) 28deg 33deg,
+    transparent 33deg 56deg,
+    rgba(24, 224, 255, 0.08) 56deg 60deg,
+    transparent 60deg 88deg
+  );
+  animation: hsp3d-vertigo-spin 11s linear infinite;
+  mix-blend-mode: screen;
+}
+
+@keyframes hsp3d-vertigo-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.hsp3d-inside-panel {
+  z-index: 6;
+  pointer-events: auto;
+  border-color: #18e0ff;
+  box-shadow: 4px 4px 0 rgba(24, 224, 255, 0.35);
+}
+
+.hsp3d-vertigo-slider {
+  display: grid;
+  gap: 5px;
+  margin: 10px 0;
+  color: #ffe14d;
+  font: 400 8px/1.3 'IBM Plex Mono', ui-monospace, monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.hsp3d-vertigo-slider input[type='range'] {
+  width: 100%;
+  accent-color: #18e0ff;
+  cursor: ew-resize;
+}
+
+.hsp3d-inside-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.hsp3d-inside-actions button {
+  padding: 6px 9px;
+  border: 1px solid #ff2d95;
+  background: rgba(12, 6, 26, 0.8);
+  color: #ff2d95;
+  font: 700 8px/1 'IBM Plex Mono', ui-monospace, monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.hsp3d-inside-actions button:hover {
+  background: #ff2d95;
+  color: #120a2a;
+}
