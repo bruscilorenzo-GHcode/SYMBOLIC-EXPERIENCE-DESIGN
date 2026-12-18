@@ -1370,3 +1370,24 @@ body.cr-space-open {
 .cr-record-error {
   color: #ff6b8b;
 }
+
+.cr-record-files {
+  display: grid;
+  gap: 5px;
+}
+
+.cr-download {
+  border: 1px solid #39ff88;
+  background: rgba(57, 255, 136, 0.08);
+  color: #39ff88;
+  padding: 8px;
+  font: 500 8.5px/1.2 'IBM Plex Mono', ui-monospace, monospace;
+  letter-spacing: 0.05em;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cr-download:hover {
+  background: rgba(57, 255, 136, 0.2);
+  color: #d8ffe8;
+}

@@ -98,6 +98,30 @@ const PARAMETER_LABELS: Record<CreatureParameterId, { it: string; en: string }> 
   CREATURE_PARAMETERS.map((spec) => [spec.id, spec.label]),
 ) as Record<CreatureParameterId, { it: string; en: string }>
 
+interface VideoFormat {
+  mime: string
+  ext: 'mp4' | 'webm'
+  label: string
+}
+
+function pickVideoFormat(): VideoFormat {
+  const candidates: Array<[string, 'mp4' | 'webm', string]> = [
+    ['video/mp4;codecs="avc1.42E01E,mp4a.40.2"', 'mp4', 'MP4'],
+    ['video/mp4;codecs=avc1,mp4a.40.2', 'mp4', 'MP4'],
+    ['video/mp4;codecs=h264,aac', 'mp4', 'MP4'],
+    ['video/mp4', 'mp4', 'MP4'],
+    ['video/webm;codecs=vp9,opus', 'webm', 'WebM'],
+    ['video/webm;codecs=vp8,opus', 'webm', 'WebM'],
+    ['video/webm', 'webm', 'WebM'],
+  ]
+  if (typeof MediaRecorder !== 'undefined' && typeof MediaRecorder.isTypeSupported === 'function') {
+    for (const [mime, ext, label] of candidates) {
+      if (MediaRecorder.isTypeSupported(mime)) return { mime, ext, label }
+    }
+  }
+  return { mime: '', ext: 'webm', label: 'WebM' }
+}
+
 export function CreatureView() {
   const lang = useStudioStore((s) => s.lang)
   const [organismId, setOrganismId] = useState<OrganismId>('embryo')
@@ -144,8 +168,10 @@ export function CreatureView() {
   const [recordMode, setRecordMode] = useState<'flac' | 'av'>('flac')
   const [recordInfo, setRecordInfo] = useState<string | null>(null)
   const [recordError, setRecordError] = useState<string | null>(null)
+  const [recordFiles, setRecordFiles] = useState<Array<{ label: string; filename: string; blob: Blob }>>([])
+  const videoFormat = useMemo(() => pickVideoFormat(), [])
   const audition = useRef<CreatureAudition | null>(null)
-  const recordRef = useRef<{ mode: 'flac' | 'av'; audio: MediaRecorder | null; video: MediaRecorder | null; chunksAudio: Blob[]; chunksVideo: Blob[]; timer: number; stopTimeout: number; startedAt: number } | null>(null)
+  const recordRef = useRef<{ mode: 'flac' | 'av'; video: MediaRecorder | null; videoExt: 'mp4' | 'webm'; videoLabel: string; chunksVideo: Blob[]; timer: number; stopTimeout: number; startedAt: number } | null>(null)
   const touchRef = useRef(new Map<number, { id: number; region: TouchRegionId; startAt: number; releasedAt: number | null; holdSeconds: number; peakLevel: number; lastBurstAt: number }>())
   const touchSeq = useRef(0)
 
@@ -207,7 +233,6 @@ export function CreatureView() {
       window.clearInterval(rec.timer)
       window.clearTimeout(rec.stopTimeout)
       try {
-        rec.audio?.stop()
         rec.video?.stop()
       } catch {
         // already stopped
@@ -339,37 +364,25 @@ export function CreatureView() {
     if (!engine) return
     setRecordError(null)
     setRecordInfo(null)
+    setRecordFiles([])
     const capture = await engine.startPcmCapture()
     if (!capture) {
       setRecordError(t('Cattura audio non disponibile: riavvia l’ascolto e riprova.', 'Audio capture unavailable: restart listening and try again.'))
       return
     }
-    const chunksAudio: Blob[] = []
+    const format = videoFormat
     const chunksVideo: Blob[] = []
-    let audio: MediaRecorder | null = null
     let video: MediaRecorder | null = null
     if (recordMode === 'av') {
       const stream = engine.getStream()
-      if (stream) {
-        try {
-          audio = new MediaRecorder(stream, { mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 192000 })
-        } catch {
-          try {
-            audio = new MediaRecorder(stream, { mimeType: 'audio/webm' })
-          } catch {
-            audio = new MediaRecorder(stream)
-          }
-        }
-        audio.ondataavailable = (event) => {
-          if (event.data.size > 0) chunksAudio.push(event.data)
-        }
-      }
       const canvas = document.querySelector('.cr-field canvas') as HTMLCanvasElement | null
       if (canvas) {
         const canvasStream = canvas.captureStream(30)
         const combined = new MediaStream([...canvasStream.getVideoTracks(), ...(stream?.getAudioTracks() ?? [])])
         try {
-          video = new MediaRecorder(combined, { mimeType: 'video/webm;codecs=vp9,opus', videoBitsPerSecond: 4_000_000 })
+          video = format.mime
+            ? new MediaRecorder(combined, { mimeType: format.mime, videoBitsPerSecond: 6_000_000, audioBitsPerSecond: 192_000 })
+            : new MediaRecorder(combined)
         } catch {
           try {
             video = new MediaRecorder(combined, { mimeType: 'video/webm' })
@@ -382,12 +395,20 @@ export function CreatureView() {
         }
       }
     }
-    audio?.start(1000)
     video?.start(1000)
     const startedAt = Date.now()
     const timer = window.setInterval(() => setRecordSeconds(Math.floor((Date.now() - startedAt) / 1000)), 1000)
     const stopTimeout = window.setTimeout(() => void stopRecording(), 300000)
-    recordRef.current = { mode: recordMode, audio, video, chunksAudio, chunksVideo, timer, stopTimeout, startedAt }
+    recordRef.current = {
+      mode: recordMode,
+      video,
+      videoExt: format.ext,
+      videoLabel: format.label,
+      chunksVideo,
+      timer,
+      stopTimeout,
+      startedAt,
+    }
     setRecordSeconds(0)
     setRecording(true)
   }
@@ -400,15 +421,40 @@ export function CreatureView() {
     window.clearInterval(rec.timer)
     window.clearTimeout(rec.stopTimeout)
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
-    const duration = Math.max(0, (Date.now() - rec.startedAt) / 1000)
+    const files: Array<{ label: string; filename: string; blob: Blob }> = []
     const info: string[] = []
+
+    const waitStop = (recorder: MediaRecorder): Promise<void> =>
+      new Promise((resolve) => {
+        recorder.onstop = () => resolve()
+        try {
+          recorder.stop()
+        } catch {
+          resolve()
+        }
+      })
+    if (rec.video) await waitStop(rec.video)
+    if (rec.chunksVideo.length > 0) {
+      const mime = rec.videoExt === 'mp4' ? 'video/mp4' : 'video/webm'
+      const blob = new Blob(rec.chunksVideo, { type: mime })
+      const filename = `creature-video-${stamp}.${rec.videoExt}`
+      files.push({ label: `${rec.videoLabel} · ${(blob.size / 1048576).toFixed(1)} MB`, filename, blob })
+      info.push(`${rec.videoLabel} · ${(blob.size / 1048576).toFixed(1)} MB`)
+    }
+
     const pcm = await audition.current?.stopPcmCapture()
     if (pcm) {
       try {
         const bytes = encodeFlac(pcm, 24)
         const channels = pcm.channels.length
         const frames = pcm.channels[0]?.length ?? 0
-        downloadBlob(new Blob([bytes.buffer as ArrayBuffer], { type: 'audio/flac' }), `creature-audio-${stamp}.flac`)
+        const blob = new Blob([bytes.buffer as ArrayBuffer], { type: 'audio/flac' })
+        const filename = `creature-audio-${stamp}.flac`
+        files.push({
+          label: `FLAC 24-bit · ${(bytes.length / 1048576).toFixed(1)} MB`,
+          filename,
+          blob,
+        })
         info.push(
           t(
             `FLAC 24-bit · ${pcm.sampleRate} Hz · ${channels === 2 ? 'stereo' : channels === 1 ? 'mono' : `${channels} canali`} · ${(bytes.length / 1048576).toFixed(1)} MB · ${(frames / pcm.sampleRate).toFixed(1)} s`,
@@ -421,25 +467,12 @@ export function CreatureView() {
     } else if (rec.mode === 'flac') {
       setRecordError(t('Nessun campione audio catturato.', 'No audio samples captured.'))
     }
-    const waitStop = (recorder: MediaRecorder): Promise<void> =>
-      new Promise((resolve) => {
-        recorder.onstop = () => resolve()
-        try {
-          recorder.stop()
-        } catch {
-          resolve()
-        }
-      })
-    const tasks: Promise<void>[] = []
-    if (rec.audio) tasks.push(waitStop(rec.audio))
-    if (rec.video) tasks.push(waitStop(rec.video))
-    await Promise.all(tasks)
-    if (rec.chunksAudio.length > 0) downloadBlob(new Blob(rec.chunksAudio, { type: 'audio/webm' }), `creature-audio-${stamp}.webm`)
-    if (rec.chunksVideo.length > 0) {
-      downloadBlob(new Blob(rec.chunksVideo, { type: 'video/webm' }), `creature-video-${stamp}.webm`)
-      info.push(t(`video WebM · ${duration.toFixed(1)} s`, `WebM video · ${duration.toFixed(1)} s`))
-    }
+
+    setRecordFiles(files)
     if (info.length > 0) setRecordInfo(info.join(' · '))
+    // One automatic download (the primary file) avoids browser multi-download
+    // blocking; every other file is one button away.
+    if (files[0]) downloadBlob(files[0].blob, files[0].filename)
   }
 
   const triggerDisrupt = (zone: HumanFunctionZone): void => {
@@ -819,7 +852,7 @@ export function CreatureView() {
                 aria-label={t('Formato di registrazione', 'Recording format')}
               >
                 <option value="flac">{t('Solo audio · FLAC 24-bit', 'Audio only · FLAC 24-bit')}</option>
-                <option value="av">{t('Audio + video · WebM (+ FLAC)', 'Audio + video · WebM (+ FLAC)')}</option>
+                <option value="av">{t(`Audio + video · ${videoFormat.label} (+ FLAC)`, `Audio + video · ${videoFormat.label} (+ FLAC)`)}</option>
               </select>
               <button
                 type="button"
@@ -830,11 +863,25 @@ export function CreatureView() {
                   ? t(`■ Ferma e scarica · ${recordSeconds}s`, `■ Stop and download · ${recordSeconds}s`)
                   : recordMode === 'flac'
                     ? t('● Registra audio (FLAC)', '● Record audio (FLAC)')
-                    : t('● Registra sessione (audio + video)', '● Record session (audio + video)')}
+                    : t(`● Registra sessione (${videoFormat.label} + FLAC)`, `● Record session (${videoFormat.label} + FLAC)`)}
               </button>
             </div>
             {recordInfo ? <p className="cr-record-info">{recordInfo}</p> : null}
             {recordError ? <p className="cr-record-error">{recordError}</p> : null}
+            {recordFiles.length > 0 ? (
+              <div className="cr-record-files">
+                {recordFiles.map((file) => (
+                  <button
+                    key={file.filename}
+                    type="button"
+                    className="cr-download"
+                    onClick={() => downloadBlob(file.blob, file.filename)}
+                  >
+                    ⬇ {file.label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
             <button type="button" className="cr-reset" onClick={reset}>
               {t('Ripristina l’organismo', 'Reset the organism')}
             </button>
