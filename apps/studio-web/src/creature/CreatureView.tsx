@@ -68,6 +68,7 @@ import {
   parseMidiToSeed,
   type MidiSeedReference,
 } from './midiSeed'
+import { exportMicrotonalMidi } from './midiFileExport'
 import { HabitatOverlay } from './HabitatOverlay'
 import { HabitatMorphCanvas } from './HabitatMorphCanvas'
 import { HabitatSpaceOverlay } from './HabitatSpace3D'
@@ -201,6 +202,7 @@ export function CreatureView() {
   const [midiAuthor, setMidiAuthor] = useState(MAESTRO_AUTHORS[0] ?? '')
   const [midiArtworkId, setMidiArtworkId] = useState(() => artworksByAuthor(MAESTRO_AUTHORS[0] ?? '')[0]?.id ?? '')
   const [midiNotice, setMidiNotice] = useState<string | null>(null)
+  const [midiGlissando, setMidiGlissando] = useState(true)
   const midiInputRef = useRef<HTMLInputElement | null>(null)
   const videoFormat = useMemo(() => pickVideoFormat(), [])
   const audition = useRef<CreatureAudition | null>(null)
@@ -845,6 +847,24 @@ export function CreatureView() {
     setMidiNotice(null)
   }
 
+  const downloadSeedMidi = (): void => {
+    if (!midiSeed) return
+    try {
+      const bytes = exportMicrotonalMidi({
+        seed: midiSeed,
+        tuningCents: mapping.sound.tuningCents,
+        glissando: midiGlissando,
+      })
+      downloadBlob(
+        new Blob([bytes.buffer as ArrayBuffer], { type: 'audio/midi' }),
+        `creature-microtonal-${midiSeed.id}.mid`,
+      )
+      setMidiNotice(t('MIDI microtonale scaricato.', 'Microtonal MIDI downloaded.'))
+    } catch {
+      setMidiNotice(t('Export MIDI non riuscito.', 'MIDI export failed.'))
+    }
+  }
+
   const previousFunction = useRef(functionId)
   useEffect(() => {
     if (previousFunction.current !== functionId) {
@@ -1221,6 +1241,25 @@ export function CreatureView() {
                     'Generation follows the seed’s rhythm, contour and polyphonic distribution; tuning is microtonal according to the creature’s cents.',
                   )}
                 </p>
+                <div className="cr-midi-export">
+                  <label className="cr-check">
+                    <input
+                      type="checkbox"
+                      checked={midiGlissando}
+                      onChange={(event) => setMidiGlissando(event.target.checked)}
+                    />
+                    <span>{t('Glissando in attacco (bending 35 cent)', 'Attack glissando (35-cent bending)')}</span>
+                  </label>
+                  <button type="button" className="cr-download" onClick={downloadSeedMidi}>
+                    ⬇ {t('MIDI microtonale (.mid)', 'Microtonal MIDI (.mid)')}
+                  </button>
+                  <p className="cr-media-note">
+                    {t(
+                      'Include RPN bend range ±2 semitoni, pitch bend per i cent di ogni nota (risoluzione ~0.024 cent), glissando opzionale; i canali sono allocati per preservare la polifonia.',
+                      'Includes RPN bend range ±2 semitones, pitch bend for each note’s cents (~0.024 cent resolution), optional glissando; channels are allocated to preserve polyphony.',
+                    )}
+                  </p>
+                </div>
               </div>
             ) : null}
             {midiNotice ? <p className="cr-media-note">{midiNotice}</p> : null}

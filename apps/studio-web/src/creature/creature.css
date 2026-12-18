@@ -1699,3 +1699,15 @@ body.cr-space-open {
   text-align: right;
   color: #d8fbff;
 }
+
+.cr-midi-export {
+  display: grid;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 225, 77, 0.18);
+}
+
+.cr-midi-export .cr-download {
+  white-space: normal;
+  line-height: 1.25;
+}
