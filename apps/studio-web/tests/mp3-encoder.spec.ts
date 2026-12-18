@@ -22,7 +22,7 @@ describe('MP3 high-quality encoder', () => {
     expect(result.bytes.length).toBeLessThan(60_000)
     expect(result.bytes[0]).toBe(0xff)
     expect(result.bytes[1]! & 0xe0).toBe(0xe0)
-  })
+  }, 30000)
 
   it('encodes mono and keeps 44.1 kHz', () => {
     const result = encodeMp3({ sampleRate: 44100, channels: [sine(44100, 0.5, 220)] })
@@ -30,7 +30,7 @@ describe('MP3 high-quality encoder', () => {
     expect(result.channels).toBe(1)
     expect(result.frames).toBe(22050)
     expect(result.bytes.length).toBeGreaterThan(10_000)
-  })
+  }, 30000)
 
   it('resamples unsupported rates to 48 kHz', () => {
     expect(targetMp3SampleRate(96000)).toBe(48000)

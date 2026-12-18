@@ -60,6 +60,14 @@ import { CityMobilityField } from './CityMobilityField'
 import { MIX_BANDS, gainToDb, rollMixGains } from './mixBalance'
 import { encodeMp3 } from './mp3Encoder'
 import { BIM_LIBRARY, sampleSourceToGrid, type BimSpecimenId, type CellGrid, type UploadedModel } from './creatureMedia'
+import {
+  MAESTRO_AUTHORS,
+  artworksByAuthor,
+  buildMaestroSeed,
+  maestroEntryById,
+  parseMidiToSeed,
+  type MidiSeedReference,
+} from './midiSeed'
 import { HabitatOverlay } from './HabitatOverlay'
 import { HabitatMorphCanvas } from './HabitatMorphCanvas'
 import { HabitatSpaceOverlay } from './HabitatSpace3D'
@@ -189,6 +197,11 @@ export function CreatureView() {
   const cameraClipTimerRef = useRef<number | null>(null)
   const cellUrlRef = useRef<string | null>(null)
   const mediaVideoRef = useRef<HTMLVideoElement | null>(null)
+  const [midiSeed, setMidiSeed] = useState<MidiSeedReference | null>(null)
+  const [midiAuthor, setMidiAuthor] = useState(MAESTRO_AUTHORS[0] ?? '')
+  const [midiArtworkId, setMidiArtworkId] = useState(() => artworksByAuthor(MAESTRO_AUTHORS[0] ?? '')[0]?.id ?? '')
+  const [midiNotice, setMidiNotice] = useState<string | null>(null)
+  const midiInputRef = useRef<HTMLInputElement | null>(null)
   const videoFormat = useMemo(() => pickVideoFormat(), [])
   const audition = useRef<CreatureAudition | null>(null)
   const recordRef = useRef<{ mode: 'flac' | 'av'; video: MediaRecorder | null; videoExt: 'mp4' | 'webm'; videoLabel: string; chunksVideo: Blob[]; timer: number; stopTimeout: number; startedAt: number } | null>(null)
@@ -798,6 +811,40 @@ export function CreatureView() {
     audition.current?.setAutoVolume(evolving || autoCycle)
   }, [evolving, autoCycle])
 
+  useEffect(() => {
+    audition.current?.setMidiSeed(midiSeed)
+  }, [midiSeed, playing])
+
+  const selectMidiAuthor = (author: string): void => {
+    setMidiAuthor(author)
+    setMidiArtworkId(artworksByAuthor(author)[0]?.id ?? '')
+  }
+
+  const loadMaestroArtwork = (): void => {
+    if (!midiArtworkId) return
+    try {
+      setMidiSeed(buildMaestroSeed(midiArtworkId))
+      setMidiNotice(null)
+    } catch {
+      setMidiNotice(t('Brano non disponibile.', 'Artwork unavailable.'))
+    }
+  }
+
+  const loadMidiFile = async (file: File): Promise<void> => {
+    try {
+      const seed = parseMidiToSeed(await file.arrayBuffer(), file.name)
+      setMidiSeed(seed)
+      setMidiNotice(null)
+    } catch {
+      setMidiNotice(t('File MIDI non valido o senza note.', 'Invalid MIDI file or no notes.'))
+    }
+  }
+
+  const clearMidiSeed = (): void => {
+    setMidiSeed(null)
+    setMidiNotice(null)
+  }
+
   const previousFunction = useRef(functionId)
   useEffect(() => {
     if (previousFunction.current !== functionId) {
@@ -1091,6 +1138,92 @@ export function CreatureView() {
                 </small>
               </label>
             ))}
+          </div>
+          <div className="cr-midi-panel">
+            <p className="cr-eyebrow">{t('Seme MIDI · pattern generativo', 'MIDI seed · generative pattern')}</p>
+            <div className="cr-midi-grid">
+              <label className="cr-media-select">
+                <span>{t('MAESTRO · autore', 'MAESTRO · author')}</span>
+                <select value={midiAuthor} onChange={(event) => selectMidiAuthor(event.target.value)}>
+                  {MAESTRO_AUTHORS.map((author) => (
+                    <option key={author} value={author}>{author}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="cr-media-select">
+                <span>{t('Opera', 'Artwork')}</span>
+                <select value={midiArtworkId} onChange={(event) => setMidiArtworkId(event.target.value)}>
+                  {artworksByAuthor(midiAuthor).map((entry) => (
+                    <option key={entry.id} value={entry.id}>{entry.artwork}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            {(() => {
+              const entry = maestroEntryById(midiArtworkId)
+              return entry ? (
+                <p className="cr-media-note">
+                  {lang === 'it' ? entry.note.it : entry.note.en} · {entry.year} · {entry.tempoBpm} BPM
+                </p>
+              ) : null
+            })()}
+            <div className="cr-midi-actions">
+              <button type="button" className="cr-media-btn" onClick={loadMaestroArtwork}>
+                {t('Usa come seme', 'Use as seed')}
+              </button>
+              <button type="button" className="cr-media-btn" onClick={() => midiInputRef.current?.click()}>
+                {t('Carica MIDI', 'Load MIDI')}
+              </button>
+              {midiSeed ? (
+                <button type="button" className="cr-media-btn" onClick={clearMidiSeed}>
+                  {t('Rimuovi seme', 'Remove seed')}
+                </button>
+              ) : null}
+            </div>
+            <input
+              ref={midiInputRef}
+              type="file"
+              accept=".mid,.midi,audio/midi,audio/x-midi"
+              hidden
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                if (file) void loadMidiFile(file)
+                event.currentTarget.value = ''
+              }}
+            />
+            {midiSeed ? (
+              <div className="cr-midi-seed">
+                <p className="cr-midi-title">
+                  <b>{midiSeed.artwork}</b>
+                  {midiSeed.year ? ` · ${midiSeed.year}` : ''}
+                </p>
+                <p className="cr-media-note">
+                  {midiSeed.author} · {t('sorgente', 'source')} {midiSeed.source === 'maestro' ? 'MAESTRO' : 'MIDI'} · {midiSeed.notes.length} {t('note', 'notes')} · {t('polifonia max', 'max polyphony')} {midiSeed.polyphony.max}
+                </p>
+                <div className="cr-midi-stats">
+                  <span>{midiSeed.tempoBpm} BPM</span>
+                  <span>{midiSeed.duration.toFixed(1)} s</span>
+                  <span>{t('densità', 'density')} {midiSeed.density.toFixed(1)}/s</span>
+                  <span>{t('polifonia media', 'mean polyphony')} {midiSeed.polyphony.mean.toFixed(2)}</span>
+                </div>
+                <div className="cr-midi-poly" aria-label={t('Distribuzione polifonica', 'Polyphonic distribution')}>
+                  {midiSeed.polyphony.histogram.map((bin) => (
+                    <div key={bin.voices} className="cr-midi-poly-row">
+                      <span>{bin.voices}v</span>
+                      <i><b style={{ width: `${Math.round(bin.share * 100)}%` }} /></i>
+                      <em>{Math.round(bin.share * 100)}%</em>
+                    </div>
+                  ))}
+                </div>
+                <p className="cr-media-note">
+                  {t(
+                    'La generazione segue ritmo, contorno e distribuzione polifonica del seme; l’accordatura è microtonale secondo i cent della creatura.',
+                    'Generation follows the seed’s rhythm, contour and polyphonic distribution; tuning is microtonal according to the creature’s cents.',
+                  )}
+                </p>
+              </div>
+            ) : null}
+            {midiNotice ? <p className="cr-media-note">{midiNotice}</p> : null}
           </div>
           <div className="cr-media-panel">
             <p className="cr-eyebrow">{t('Campo visivo · immagine, 3D, BIM, camera', 'Visual field · image, 3D, BIM, camera')}</p>

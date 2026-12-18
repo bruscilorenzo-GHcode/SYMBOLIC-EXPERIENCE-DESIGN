@@ -1611,3 +1611,91 @@ body.cr-space-open {
   border-color: #a9e2d6;
   color: #a9e2d6;
 }
+
+/* MIDI seed · MAESTRO catalogue and polyphonic distribution */
+.cr-midi-panel {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid rgba(255, 225, 77, 0.32);
+  background: rgba(16, 13, 6, 0.55);
+}
+
+.cr-midi-grid {
+  display: grid;
+  gap: 6px;
+}
+
+.cr-midi-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.cr-midi-actions .cr-media-btn {
+  border-color: #ffe14d;
+  color: #ffe14d;
+}
+
+.cr-midi-actions .cr-media-btn:hover:not(:disabled) {
+  background: rgba(255, 225, 77, 0.16);
+  color: #fff;
+}
+
+.cr-midi-seed {
+  display: grid;
+  gap: 6px;
+  padding: 9px;
+  border: 1px solid rgba(255, 225, 77, 0.28);
+  background: rgba(8, 10, 14, 0.72);
+}
+
+.cr-midi-title {
+  margin: 0;
+  color: #ffe14d;
+  font: 500 10px/1.35 'IBM Plex Mono', ui-monospace, monospace;
+}
+
+.cr-midi-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.cr-midi-stats span {
+  padding: 3px 5px;
+  border: 1px solid rgba(233, 236, 239, 0.16);
+  color: #a9b6cc;
+  font: 400 8px/1.2 'IBM Plex Mono', ui-monospace, monospace;
+}
+
+.cr-midi-poly {
+  display: grid;
+  gap: 4px;
+}
+
+.cr-midi-poly-row {
+  display: grid;
+  grid-template-columns: 22px 1fr 32px;
+  align-items: center;
+  gap: 6px;
+  color: #8d9bae;
+  font: 400 8px/1.2 'IBM Plex Mono', ui-monospace, monospace;
+}
+
+.cr-midi-poly-row i {
+  height: 5px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.cr-midi-poly-row i b {
+  display: block;
+  height: 100%;
+  background: #ffe14d;
+}
+
+.cr-midi-poly-row em {
+  font-style: normal;
+  text-align: right;
+  color: #d8fbff;
+}

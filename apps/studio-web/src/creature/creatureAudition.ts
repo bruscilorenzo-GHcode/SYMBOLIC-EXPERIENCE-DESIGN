@@ -2,6 +2,7 @@ import type { CreatureSoundMapping, TouchRegionId } from '@aura-spec/creature'
 import { DRUM_BOOST_GAIN, MIX_BANDS, PATCH_SOLO_GAIN, spectralGainWeight, type MixGains } from './mixBalance'
 import { generatePercussivePattern, type PercussionStyle } from '@aura-spec/creature'
 import { HouseSong } from './houseSong'
+import { seedNoteCents, seedNoteFrequency, type MidiSeedReference, type SeedNote } from './midiSeed'
 
 const MAX_VOICES = 8
 
@@ -63,6 +64,10 @@ export class CreatureAudition {
   private mapping: CreatureSoundMapping | null = null
   private currentTempo = 0
   private playing = false
+  private seed: MidiSeedReference | null = null
+  private seedTimer: number | null = null
+  private seedNextLoop = 0
+  private seedOscs: OscillatorNode[] = []
 
   get isPlaying(): boolean {
     return this.playing
@@ -172,6 +177,102 @@ export class CreatureAudition {
       document.documentElement.dataset.creatureHouse = 'error'
       console.warn('[CreatureAudition] house mode unavailable', error)
     }
+  }
+
+  /**
+   * MIDI generative seed: the structural reference (rhythm, pitch contour and
+   * polyphonic distribution) is followed note by note, tuned microtonally with
+   * the creature's tuning cents. Passing null removes the seed.
+   */
+  setMidiSeed(seed: MidiSeedReference | null): void {
+    this.stopSeedLoop()
+    this.seed = seed
+    if (this.playing && seed) this.startSeedLoop()
+  }
+
+  private stopSeedLoop(): void {
+    if (this.seedTimer !== null) {
+      window.clearInterval(this.seedTimer)
+      this.seedTimer = null
+    }
+    const now = this.context?.currentTime ?? 0
+    for (const osc of this.seedOscs) {
+      try {
+        osc.stop(now)
+      } catch {
+        // already stopped
+      }
+    }
+    this.seedOscs = []
+  }
+
+  private startSeedLoop(): void {
+    if (!this.playing || !this.context || !this.seed || this.seedTimer !== null) return
+    this.seedNextLoop = this.context.currentTime + 0.08
+    const tick = (): void => {
+      const seed = this.seed
+      const context = this.context
+      const mapping = this.mapping
+      if (!seed || !context || !mapping || !this.playing) return
+      const loopDuration = Math.max(0.5, seed.duration)
+      const horizon = context.currentTime + 1.6
+      let guard = 0
+      while (this.seedNextLoop < horizon && guard < 8) {
+        guard += 1
+        const loopStart = this.seedNextLoop
+        seed.notes.forEach((note, index) => {
+          const when = loopStart + note.time
+          if (when < context.currentTime - 0.05) return
+          this.scheduleSeedNote(note, when, seed, mapping, index)
+        })
+        this.seedNextLoop += loopDuration
+      }
+    }
+    tick()
+    this.seedTimer = window.setInterval(tick, 240)
+  }
+
+  private scheduleSeedNote(
+    note: SeedNote,
+    when: number,
+    seed: MidiSeedReference,
+    mapping: CreatureSoundMapping,
+    noteIndex: number,
+  ): void {
+    if (!this.context || !this.musicGain) return
+    const context = this.context
+    const tuning = mapping.tuningCents.length > 0 ? mapping.tuningCents : [0]
+    const cents = seedNoteCents(seed, noteIndex, tuning)
+    const hz = seedNoteFrequency(note.midi, seed.anchorMidi, mapping.baseHz, cents)
+    const osc = context.createOscillator()
+    const filter = context.createBiquadFilter()
+    const gain = context.createGain()
+    osc.type = note.midi < seed.anchorMidi - 10 ? 'triangle' : note.midi > seed.anchorMidi + 12 ? 'sawtooth' : 'sine'
+    osc.frequency.setValueAtTime(hz, when)
+    filter.type = 'lowpass'
+    filter.frequency.setValueAtTime(Math.min(7000, Math.max(500, hz * 4.5 + mapping.drumIntensity * 700)), when)
+    filter.Q.value = 0.8
+    const duration = Math.max(0.06, Math.min(note.duration, 3.2))
+    const polyphony = Math.max(1, Math.min(8, seed.polyphony.max || 1))
+    const level = (0.034 + note.velocity * 0.05) / Math.sqrt(polyphony)
+    gain.gain.setValueAtTime(0.0001, when)
+    gain.gain.linearRampToValueAtTime(level, when + 0.012)
+    gain.gain.exponentialRampToValueAtTime(0.0001, when + Math.max(0.06, duration))
+    osc.connect(filter).connect(gain).connect(this.musicGain)
+    osc.start(when)
+    osc.stop(when + duration + 0.06)
+    this.seedOscs.push(osc)
+    osc.addEventListener('ended', () => {
+      const index = this.seedOscs.indexOf(osc)
+      if (index >= 0) this.seedOscs.splice(index, 1)
+      try {
+        osc.disconnect()
+        filter.disconnect()
+        gain.disconnect()
+      } catch {
+        // context already closed
+      }
+    })
   }
 
   /** User-controlled spectral mix, in dB (LOW / MID / HIGH). */
@@ -520,6 +621,7 @@ registerProcessor('creature-pcm-capture', CreaturePcmCaptureProcessor);`
     this.playing = true
     this.currentTempo = mapping.tempoBpm
     this.apply(mapping)
+    if (this.seed) this.startSeedLoop()
     master.gain.linearRampToValueAtTime(0.7, context.currentTime + 1.8)
     // Spectral bank: extra microtonal partials that colour the field and
     // wander continuously, so the spectrum never settles.
@@ -788,6 +890,7 @@ registerProcessor('creature-pcm-capture', CreaturePcmCaptureProcessor);`
     if (!this.context) return
     const context = this.context
     this.cancelPcmCapture()
+    this.stopSeedLoop()
     this.playing = false
     if (this.glitchTimer !== null) window.clearTimeout(this.glitchTimer)
     if (this.accentTimer !== null) window.clearTimeout(this.accentTimer)
