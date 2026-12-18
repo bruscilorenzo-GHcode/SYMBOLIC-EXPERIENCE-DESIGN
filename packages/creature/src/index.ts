@@ -1427,6 +1427,117 @@ export function applyDisruption(parameters: CreatureParameters, intensity: numbe
 }
 
 /* ------------------------------------------------------------------ */
+/* Mouse / touch interference: areas of the creature, duration         */
+/* ------------------------------------------------------------------ */
+
+export type TouchRegionId = 'core' | 'membrane' | 'outgrowth' | 'field'
+
+export interface TouchRegionSpec {
+  id: TouchRegionId
+  label: Bi
+  summary: Bi
+  /** Parameter deltas per unit of interference intensity. */
+  weights: Partial<Record<CreatureParameterId, number>>
+}
+
+/**
+ * Touching different areas of the creature alters the corresponding
+ * parameters: the core (pulse, metabolism, irritability), the boundary
+ * membrane (permeability, irritability, regeneration), the outgrowths
+ * (growth, tissue, symbiosis) and the surrounding field (symbiosis, membrane).
+ */
+export const TOUCH_REGIONS: TouchRegionSpec[] = [
+  {
+    id: 'core',
+    label: { it: 'Centro', en: 'Core' },
+    summary: { it: 'Nucleo: polso, metabolismo, irritabilità.', en: 'Core: pulse, metabolism, irritability.' },
+    weights: { pulse: 0.5, metabolism: 0.38, irritability: 0.28, regeneration: -0.12 },
+  },
+  {
+    id: 'membrane',
+    label: { it: 'Confine', en: 'Boundary' },
+    summary: { it: 'Membrana: permeabilità, scatto, rigenerazione.', en: 'Membrane: permeability, flicker, regeneration.' },
+    weights: { membrane: 0.55, irritability: 0.32, regeneration: -0.18, symbiosis: -0.08 },
+  },
+  {
+    id: 'outgrowth',
+    label: { it: 'Propaggini', en: 'Outgrowths' },
+    summary: { it: 'Filamenti: crescita, tessuto, simbiosi.', en: 'Filaments: growth, tissue, symbiosis.' },
+    weights: { growth: 0.48, tissue: 0.32, symbiosis: 0.24, regeneration: -0.1 },
+  },
+  {
+    id: 'field',
+    label: { it: 'Campo', en: 'Field' },
+    summary: { it: 'Aura: simbiosi, membrana, crescita.', en: 'Aura: symbiosis, membrane, growth.' },
+    weights: { symbiosis: 0.34, membrane: 0.22, growth: 0.2, pulse: 0.16 },
+  },
+]
+
+export const TOUCH_RAMP_PER_SECOND = 0.34
+export const TOUCH_BASE_INTENSITY = 0.24
+export const TOUCH_MAX_HOLD_SECONDS = 12
+
+/** Interference intensity grows with how long the creature is held. */
+export function touchIntensity(holdSeconds: number): number {
+  return clamp01(TOUCH_BASE_INTENSITY + Math.max(0, holdSeconds) * TOUCH_RAMP_PER_SECOND)
+}
+
+/** After release the interference persists in proportion to its duration. */
+export function touchDecaySeconds(holdSeconds: number): number {
+  const held = Math.max(0, Math.min(TOUCH_MAX_HOLD_SECONDS, holdSeconds))
+  return 0.9 + held * 1.15
+}
+
+export function touchResidual(holdSeconds: number, secondsSinceRelease: number): number {
+  const duration = touchDecaySeconds(holdSeconds)
+  const elapsed = Math.max(0, secondsSinceRelease)
+  if (duration <= 0 || elapsed >= duration) return 0
+  return touchIntensity(holdSeconds) * (1 - elapsed / duration)
+}
+
+/** Normalised distance from the body centre (0 = centre, 1 = boundary). */
+export function touchRegionAt(radiusNorm: number): TouchRegionId | null {
+  if (!Number.isFinite(radiusNorm) || radiusNorm < 0) return null
+  if (radiusNorm <= 0.38) return 'core'
+  if (radiusNorm <= 0.76) return 'membrane'
+  if (radiusNorm <= 1.15) return 'outgrowth'
+  if (radiusNorm <= 1.7) return 'field'
+  return null
+}
+
+export function touchRegionById(id: TouchRegionId): TouchRegionSpec {
+  return TOUCH_REGIONS.find((region) => region.id === id) ?? TOUCH_REGIONS[0]!
+}
+
+export interface TouchDisruption {
+  region: TouchRegionId
+  intensity: number
+}
+
+/**
+ * Apply the active interferences of the mouse/touch gestures to the
+ * organism parameters, each area altering its own corresponding parameters.
+ */
+export function applyTouchDisruptions(
+  parameters: CreatureParameters,
+  disruptions: TouchDisruption[],
+): CreatureParameters {
+  if (disruptions.length === 0) return parameters
+  const next: CreatureParameters = { ...parameters }
+  let touched = false
+  for (const disruption of disruptions) {
+    const k = clamp01(disruption.intensity)
+    if (k <= 0) continue
+    const region = touchRegionById(disruption.region)
+    for (const [param, weight] of Object.entries(region.weights) as Array<[CreatureParameterId, number]>) {
+      next[param] = clamp01(next[param] + weight * k)
+      touched = true
+    }
+  }
+  return touched ? next : parameters
+}
+
+/* ------------------------------------------------------------------ */
 /* Limitless evolution: fractal form and evolving microtonal spectrum  */
 /* ------------------------------------------------------------------ */
 
@@ -1750,4 +1861,35 @@ export function applyDataInputs(parameters: CreatureParameters, snapshot: DataSn
   next.regeneration = clamp01(parameters.regeneration + climate.stability * 0.16)
   next.growth = clamp01(parameters.growth + traffic.intensity * 0.1 + weather.windKmh / 400)
   return next
+}
+
+/* ------------------------------------------------------------------ */
+/* Drawn strokes: closure and length in screen coordinates (0..100)    */
+/* ------------------------------------------------------------------ */
+
+export function polylineLength(points: Array<[number, number]>): number {
+  let length = 0
+  for (let i = 1; i < points.length; i++) {
+    length += Math.hypot(points[i]![0] - points[i - 1]![0], points[i]![1] - points[i - 1]![1])
+  }
+  return length
+}
+
+/**
+ * A stroke closes when it has enough points, covers a minimum length and
+ * ends near its starting point. Tolerance scales gently with stroke length so
+ * big closed shapes close as reliably as small ones, in habitat and street.
+ */
+export function strokeClosure(
+  points: Array<[number, number]>,
+  tolerance = 7,
+): { closed: boolean; distance: number; length: number } {
+  if (points.length < 2) return { closed: false, distance: 0, length: 0 }
+  const first = points[0]!
+  const last = points[points.length - 1]!
+  const distance = Math.hypot(last[0] - first[0], last[1] - first[1])
+  const length = polylineLength(points)
+  const allowed = Math.max(tolerance, Math.min(12, length * 0.08))
+  const closed = points.length >= 6 && length >= 12 && distance <= allowed
+  return { closed, distance, length }
 }

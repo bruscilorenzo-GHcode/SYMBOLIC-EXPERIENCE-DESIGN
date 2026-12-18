@@ -13,6 +13,7 @@ import {
   applyCondition,
   applyDataInputs,
   applyDisruption,
+  applyTouchDisruptions,
   conditionById,
   conditionEdm,
   creatureComplexity,
@@ -35,6 +36,9 @@ import {
   HUMAN_FUNCTION_ZONES,
   livingFunctionById,
   organismById,
+  touchIntensity,
+  touchResidual,
+  TOUCH_REGIONS,
   weakestObjective,
   type CreatureParameterId,
   type CreatureParameters,
@@ -46,6 +50,7 @@ import {
   type WeatherCityId,
   type LivingFunctionId,
   type OrganismId,
+  type TouchRegionId,
 } from '@aura-spec/creature'
 import { useStudioStore } from '../state/store'
 import { SystemBar } from '../system/SystemBar'
@@ -53,6 +58,7 @@ import { CreatureField } from './CreatureField'
 import { CreatureAudition } from './creatureAudition'
 import { CityMobilityField } from './CityMobilityField'
 import { MIX_BANDS, gainToDb } from './mixBalance'
+import { encodeFlac } from './flacEncoder'
 import { HabitatOverlay } from './HabitatOverlay'
 import { HabitatMorphCanvas } from './HabitatMorphCanvas'
 import { HabitatSpaceOverlay } from './HabitatSpace3D'
@@ -134,8 +140,14 @@ export function CreatureView() {
   })
   const [disruptLevel, setDisruptLevel] = useState(0)
   const [lastDisrupt, setLastDisrupt] = useState<{ zone: HumanFunctionZone; id: number } | null>(null)
+  const [touchSignals, setTouchSignals] = useState<Array<{ region: TouchRegionId; level: number }>>([])
+  const [recordMode, setRecordMode] = useState<'flac' | 'av'>('flac')
+  const [recordInfo, setRecordInfo] = useState<string | null>(null)
+  const [recordError, setRecordError] = useState<string | null>(null)
   const audition = useRef<CreatureAudition | null>(null)
-  const recordRef = useRef<{ audio: MediaRecorder; video: MediaRecorder | null; chunksAudio: Blob[]; chunksVideo: Blob[]; timer: number; stopTimeout: number } | null>(null)
+  const recordRef = useRef<{ mode: 'flac' | 'av'; audio: MediaRecorder | null; video: MediaRecorder | null; chunksAudio: Blob[]; chunksVideo: Blob[]; timer: number; stopTimeout: number; startedAt: number } | null>(null)
+  const touchRef = useRef(new Map<number, { id: number; region: TouchRegionId; startAt: number; releasedAt: number | null; holdSeconds: number; peakLevel: number; lastBurstAt: number }>())
+  const touchSeq = useRef(0)
 
   const organism = organismById(organismId)
   const morphed = useMemo(
@@ -150,7 +162,14 @@ export function CreatureView() {
   )
   const edmTendency = evolving ? conditionEdm(evolution.condition, evolution.phase) : edm
   const scenario = panel === 'city' ? 'mobility' : 'habitat'
-  const performing = useMemo(() => applyDisruption(conditioned, disruptLevel), [conditioned, disruptLevel])
+  const touchDisruptions = useMemo(
+    () => touchSignals.map((signal) => ({ region: signal.region, intensity: signal.level })),
+    [touchSignals],
+  )
+  const performing = useMemo(
+    () => applyTouchDisruptions(applyDisruption(conditioned, disruptLevel), touchDisruptions),
+    [conditioned, disruptLevel, touchDisruptions],
+  )
   const snapshot = useMemo(() => dataSnapshot(dataSelection, evoT), [dataSelection, evoT])
   const effective = useMemo(
     () => (dataOn ? applyDataInputs(performing, snapshot) : performing),
@@ -188,11 +207,12 @@ export function CreatureView() {
       window.clearInterval(rec.timer)
       window.clearTimeout(rec.stopTimeout)
       try {
-        rec.audio.stop()
+        rec.audio?.stop()
         rec.video?.stop()
       } catch {
         // already stopped
       }
+      audition.current?.cancelPcmCapture()
       recordRef.current = null
     }
     audition.current?.stop()
@@ -212,6 +232,76 @@ export function CreatureView() {
     }, 120)
     return () => window.clearInterval(timer)
   }, [])
+
+  // Mouse/touch interference: intensity grows while held; after release the
+  // residual lasts in proportion to how long the touch lasted.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const signals = touchRef.current
+      if (signals.size === 0) {
+        setTouchSignals((previous) => (previous.length === 0 ? previous : []))
+        return
+      }
+      const now = performance.now()
+      const next: Array<{ region: TouchRegionId; level: number }> = []
+      for (const [pointerId, signal] of signals) {
+        let level: number
+        if (signal.releasedAt === null) {
+          const held = (now - signal.startAt) / 1000
+          signal.holdSeconds = held
+          level = touchIntensity(held)
+          signal.peakLevel = level
+          if (now - signal.lastBurstAt > 520) {
+            signal.lastBurstAt = now
+            audition.current?.disrupt(Math.min(0.85, 0.35 + level * 0.45), signal.region)
+          }
+        } else {
+          level = touchResidual(signal.holdSeconds, (now - signal.releasedAt) / 1000)
+          if (level <= 0.002) {
+            signals.delete(pointerId)
+            continue
+          }
+        }
+        next.push({ region: signal.region, level })
+      }
+      setTouchSignals(next)
+    }, 70)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  const startTouch = (region: TouchRegionId, pointerId: number): void => {
+    const now = performance.now()
+    touchSeq.current += 1
+    touchRef.current.set(pointerId, {
+      id: touchSeq.current,
+      region,
+      startAt: now,
+      releasedAt: null,
+      holdSeconds: 0,
+      peakLevel: touchIntensity(0),
+      lastBurstAt: now - 400,
+    })
+    audition.current?.disrupt(0.5, region)
+  }
+
+  const moveTouch = (region: TouchRegionId | null, pointerId: number): void => {
+    const signal = touchRef.current.get(pointerId)
+    if (!signal) return
+    if (region) {
+      signal.region = region
+    } else {
+      releaseTouch(pointerId)
+    }
+  }
+
+  const releaseTouch = (pointerId: number): void => {
+    const signal = touchRef.current.get(pointerId)
+    if (!signal || signal.releasedAt !== null) return
+    const now = performance.now()
+    signal.holdSeconds = (now - signal.startAt) / 1000
+    signal.peakLevel = touchIntensity(signal.holdSeconds)
+    signal.releasedAt = now
+  }
 
   const patternStyle = {
     growth: effective.growth,
@@ -245,38 +335,59 @@ export function CreatureView() {
         return
       }
     }
-    const stream = audition.current?.getStream()
-    if (!stream) return
-    const canvas = document.querySelector('.cr-field canvas') as HTMLCanvasElement | null
+    const engine = audition.current
+    if (!engine) return
+    setRecordError(null)
+    setRecordInfo(null)
+    const capture = await engine.startPcmCapture()
+    if (!capture) {
+      setRecordError(t('Cattura audio non disponibile: riavvia l’ascolto e riprova.', 'Audio capture unavailable: restart listening and try again.'))
+      return
+    }
     const chunksAudio: Blob[] = []
     const chunksVideo: Blob[] = []
-    let audio: MediaRecorder
-    try {
-      audio = new MediaRecorder(stream, { mimeType: 'audio/webm' })
-    } catch {
-      audio = new MediaRecorder(stream)
-    }
-    audio.ondataavailable = (event) => {
-      if (event.data.size > 0) chunksAudio.push(event.data)
-    }
+    let audio: MediaRecorder | null = null
     let video: MediaRecorder | null = null
-    if (canvas) {
-      const canvasStream = canvas.captureStream(30)
-      const combined = new MediaStream([...canvasStream.getVideoTracks(), ...stream.getAudioTracks()])
-      try {
-        video = new MediaRecorder(combined, { mimeType: 'video/webm' })
-      } catch {
-        video = new MediaRecorder(combined)
+    if (recordMode === 'av') {
+      const stream = engine.getStream()
+      if (stream) {
+        try {
+          audio = new MediaRecorder(stream, { mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 192000 })
+        } catch {
+          try {
+            audio = new MediaRecorder(stream, { mimeType: 'audio/webm' })
+          } catch {
+            audio = new MediaRecorder(stream)
+          }
+        }
+        audio.ondataavailable = (event) => {
+          if (event.data.size > 0) chunksAudio.push(event.data)
+        }
       }
-      video.ondataavailable = (event) => {
-        if (event.data.size > 0) chunksVideo.push(event.data)
+      const canvas = document.querySelector('.cr-field canvas') as HTMLCanvasElement | null
+      if (canvas) {
+        const canvasStream = canvas.captureStream(30)
+        const combined = new MediaStream([...canvasStream.getVideoTracks(), ...(stream?.getAudioTracks() ?? [])])
+        try {
+          video = new MediaRecorder(combined, { mimeType: 'video/webm;codecs=vp9,opus', videoBitsPerSecond: 4_000_000 })
+        } catch {
+          try {
+            video = new MediaRecorder(combined, { mimeType: 'video/webm' })
+          } catch {
+            video = new MediaRecorder(combined)
+          }
+        }
+        video.ondataavailable = (event) => {
+          if (event.data.size > 0) chunksVideo.push(event.data)
+        }
       }
     }
-    audio.start(1000)
+    audio?.start(1000)
     video?.start(1000)
-    const timer = window.setInterval(() => setRecordSeconds((value) => value + 1), 1000)
-    const stopTimeout = window.setTimeout(() => void stopRecording(), 180000)
-    recordRef.current = { audio, video, chunksAudio, chunksVideo, timer, stopTimeout }
+    const startedAt = Date.now()
+    const timer = window.setInterval(() => setRecordSeconds(Math.floor((Date.now() - startedAt) / 1000)), 1000)
+    const stopTimeout = window.setTimeout(() => void stopRecording(), 300000)
+    recordRef.current = { mode: recordMode, audio, video, chunksAudio, chunksVideo, timer, stopTimeout, startedAt }
     setRecordSeconds(0)
     setRecording(true)
   }
@@ -289,6 +400,27 @@ export function CreatureView() {
     window.clearInterval(rec.timer)
     window.clearTimeout(rec.stopTimeout)
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
+    const duration = Math.max(0, (Date.now() - rec.startedAt) / 1000)
+    const info: string[] = []
+    const pcm = await audition.current?.stopPcmCapture()
+    if (pcm) {
+      try {
+        const bytes = encodeFlac(pcm, 24)
+        const channels = pcm.channels.length
+        const frames = pcm.channels[0]?.length ?? 0
+        downloadBlob(new Blob([bytes.buffer as ArrayBuffer], { type: 'audio/flac' }), `creature-audio-${stamp}.flac`)
+        info.push(
+          t(
+            `FLAC 24-bit · ${pcm.sampleRate} Hz · ${channels === 2 ? 'stereo' : channels === 1 ? 'mono' : `${channels} canali`} · ${(bytes.length / 1048576).toFixed(1)} MB · ${(frames / pcm.sampleRate).toFixed(1)} s`,
+            `FLAC 24-bit · ${pcm.sampleRate} Hz · ${channels === 2 ? 'stereo' : channels === 1 ? 'mono' : `${channels} channels`} · ${(bytes.length / 1048576).toFixed(1)} MB · ${(frames / pcm.sampleRate).toFixed(1)} s`,
+          ),
+        )
+      } catch (error) {
+        setRecordError(error instanceof Error ? error.message : String(error))
+      }
+    } else if (rec.mode === 'flac') {
+      setRecordError(t('Nessun campione audio catturato.', 'No audio samples captured.'))
+    }
     const waitStop = (recorder: MediaRecorder): Promise<void> =>
       new Promise((resolve) => {
         recorder.onstop = () => resolve()
@@ -298,11 +430,16 @@ export function CreatureView() {
           resolve()
         }
       })
-    const tasks = [waitStop(rec.audio)]
+    const tasks: Promise<void>[] = []
+    if (rec.audio) tasks.push(waitStop(rec.audio))
     if (rec.video) tasks.push(waitStop(rec.video))
     await Promise.all(tasks)
     if (rec.chunksAudio.length > 0) downloadBlob(new Blob(rec.chunksAudio, { type: 'audio/webm' }), `creature-audio-${stamp}.webm`)
-    if (rec.chunksVideo.length > 0) downloadBlob(new Blob(rec.chunksVideo, { type: 'video/webm' }), `creature-video-${stamp}.webm`)
+    if (rec.chunksVideo.length > 0) {
+      downloadBlob(new Blob(rec.chunksVideo, { type: 'video/webm' }), `creature-video-${stamp}.webm`)
+      info.push(t(`video WebM · ${duration.toFixed(1)} s`, `WebM video · ${duration.toFixed(1)} s`))
+    }
+    if (info.length > 0) setRecordInfo(info.join(' · '))
   }
 
   const triggerDisrupt = (zone: HumanFunctionZone): void => {
@@ -673,15 +810,31 @@ export function CreatureView() {
               <span aria-hidden="true">{playing ? 'Ⅱ' : '▶'}</span>
               {playing ? t('Silenzia', 'Silence') : t('Ascolta', 'Listen')}
             </button>
-            <button
-              type="button"
-              className={`cr-record${recording ? ' is-recording' : ''}`}
-              onClick={() => (recording ? void stopRecording() : void startRecording())}
-            >
-              {recording
-                ? t(`■ Ferma e scarica · ${recordSeconds}s`, `■ Stop and download · ${recordSeconds}s`)
-                : t('● Registra sessione (audio + video)', '● Record session (audio + video)')}
-            </button>
+            <div className="cr-record-row">
+              <select
+                className="cr-record-mode"
+                value={recordMode}
+                disabled={recording}
+                onChange={(event) => setRecordMode(event.target.value as 'flac' | 'av')}
+                aria-label={t('Formato di registrazione', 'Recording format')}
+              >
+                <option value="flac">{t('Solo audio · FLAC 24-bit', 'Audio only · FLAC 24-bit')}</option>
+                <option value="av">{t('Audio + video · WebM (+ FLAC)', 'Audio + video · WebM (+ FLAC)')}</option>
+              </select>
+              <button
+                type="button"
+                className={`cr-record${recording ? ' is-recording' : ''}`}
+                onClick={() => (recording ? void stopRecording() : void startRecording())}
+              >
+                {recording
+                  ? t(`■ Ferma e scarica · ${recordSeconds}s`, `■ Stop and download · ${recordSeconds}s`)
+                  : recordMode === 'flac'
+                    ? t('● Registra audio (FLAC)', '● Record audio (FLAC)')
+                    : t('● Registra sessione (audio + video)', '● Record session (audio + video)')}
+              </button>
+            </div>
+            {recordInfo ? <p className="cr-record-info">{recordInfo}</p> : null}
+            {recordError ? <p className="cr-record-error">{recordError}</p> : null}
             <button type="button" className="cr-reset" onClick={reset}>
               {t('Ripristina l’organismo', 'Reset the organism')}
             </button>
@@ -707,9 +860,36 @@ export function CreatureView() {
             impact={impact}
             parameters={effective}
             fractal={variation.fractal}
-            manualEnergy={disruptLevel}
+            manualEnergy={Math.max(disruptLevel, touchSignals.reduce((max, signal) => Math.max(max, signal.level), 0))}
+            touchSignals={touchSignals}
+            onTouchStart={startTouch}
+            onTouchMove={moveTouch}
+            onTouchEnd={releaseTouch}
             label={t('Campo dell’organismo', 'Organism field')}
           />
+          <div className="cr-touch-legend">
+            <span className="cr-eyebrow">{t('Tocca la creatura · aree e parametri', 'Touch the creature · areas and parameters')}</span>
+            <div className="cr-touch-grid">
+              {TOUCH_REGIONS.map((spec) => {
+                const active = touchSignals
+                  .filter((signal) => signal.region === spec.id)
+                  .reduce((max, signal) => Math.max(max, signal.level), 0)
+                return (
+                  <div key={spec.id} className={`cr-touch-item${active > 0.01 ? ' is-active' : ''}`}>
+                    <strong>{pick(spec.label)}</strong>
+                    <span>{pick(spec.summary)}</span>
+                    <em style={{ width: `${Math.round(active * 100)}%` }} />
+                  </div>
+                )
+              })}
+            </div>
+            <p className="cr-hint">
+              {t(
+                'Tieni premuto su centro, confine, propaggini o campo: l’interferenza cresce con la durata e, al rilascio, persiste in proporzione alla durata.',
+                'Hold the core, boundary, outgrowths or field: the interference grows with duration and, on release, persists in proportion to how long it lasted.',
+              )}
+            </p>
+          </div>
           <p className="cr-form">
             {t('Forma', 'Form')}: <b>{pick(organism.name)}</b> × {pick(livingFunction.label)}
             {evolving ? <> × <b style={{ color: condition.color }}>{pick(condition.label)}</b></> : null}

@@ -872,7 +872,7 @@ body.cr-space-open {
   position: absolute;
   top: 14px;
   right: 14px;
-  z-index: 3;
+  z-index: 6;
   width: 34px;
   height: 34px;
   border: 1px solid #ff2d95;
@@ -899,6 +899,7 @@ body.cr-space-open {
   top: 16px;
   left: 16px;
   z-index: 2;
+  pointer-events: none;
   width: 300px;
   padding: 10px 12px;
   border: 1px solid #ff2d95;
@@ -965,7 +966,7 @@ body.cr-space-open {
   position: absolute;
   left: 16px;
   bottom: 42px;
-  z-index: 2;
+  z-index: 5;
   display: flex;
   gap: 6px;
 }
@@ -992,6 +993,7 @@ body.cr-space-open {
   right: 16px;
   bottom: 14px;
   z-index: 2;
+  pointer-events: none;
   margin: 0;
   font: 400 8px/1.4 'IBM Plex Mono', ui-monospace, monospace;
   color: rgba(244, 240, 255, 0.55);
@@ -1010,7 +1012,7 @@ body.cr-space-open {
   position: absolute;
   top: 16px;
   right: 58px;
-  z-index: 3;
+  z-index: 5;
   display: flex;
   gap: 6px;
 }
@@ -1059,7 +1061,7 @@ body.cr-space-open {
   position: absolute;
   top: 58px;
   right: 58px;
-  z-index: 3;
+  z-index: 5;
   display: flex;
   gap: 6px;
 }
@@ -1083,7 +1085,7 @@ body.cr-space-open {
 .hsp3d-lines {
   position: absolute;
   inset: 0;
-  z-index: 2;
+  z-index: 3;
   width: 100%;
   height: 100%;
   pointer-events: none;
@@ -1096,9 +1098,18 @@ body.cr-space-open {
 .hsp3d-draw {
   position: absolute;
   inset: 0;
-  z-index: 3;
+  z-index: 4;
   cursor: crosshair;
   touch-action: none;
+}
+
+.hsp3d-plasma {
+  cursor: grab;
+  background: radial-gradient(circle at 50% 50%, rgba(169, 226, 214, 0.06), transparent 62%);
+}
+
+.hsp3d-plasma:active {
+  cursor: grabbing;
 }
 
 .hsp3d-patchbar button.is-loop {
@@ -1265,4 +1276,97 @@ body.cr-space-open {
   margin: 0;
   font: 400 7.5px/1.4 'IBM Plex Mono', ui-monospace, monospace;
   color: rgba(233, 236, 239, 0.4);
+}
+
+/* Mouse / touch interference areas on the creature field */
+.cr-field canvas {
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.cr-touch-legend {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid rgba(169, 226, 214, 0.3);
+  background: rgba(11, 13, 16, 0.75);
+}
+
+.cr-touch-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 6px;
+}
+
+.cr-touch-item {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  padding: 7px 8px 9px;
+  border: 1px solid rgba(233, 236, 239, 0.16);
+  overflow: hidden;
+  transition: border-color 0.12s, background 0.12s;
+}
+
+.cr-touch-item.is-active {
+  border-color: #a9e2d6;
+  background: rgba(169, 226, 214, 0.08);
+}
+
+.cr-touch-item strong {
+  font: 500 9px/1.2 'IBM Plex Mono', ui-monospace, monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #f0b98a;
+}
+
+.cr-touch-item span {
+  color: rgba(233, 236, 239, 0.62);
+  font-size: 9.5px;
+  line-height: 1.35;
+}
+
+.cr-touch-item em {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  background: #a9e2d6;
+  transition: width 0.08s linear;
+}
+
+/* Recording mode and quality readout */
+.cr-record-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 6px;
+}
+
+.cr-record-mode {
+  border: 1px solid rgba(255, 45, 149, 0.45);
+  background: #0b0d10;
+  color: #ff9ccb;
+  padding: 6px;
+  font: 500 8px/1.2 'IBM Plex Mono', ui-monospace, monospace;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.cr-record-mode:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.cr-record-info,
+.cr-record-error {
+  margin: 0;
+  font: 400 8.5px/1.45 'IBM Plex Mono', ui-monospace, monospace;
+}
+
+.cr-record-info {
+  color: #39ff88;
+}
+
+.cr-record-error {
+  color: #ff6b8b;
 }

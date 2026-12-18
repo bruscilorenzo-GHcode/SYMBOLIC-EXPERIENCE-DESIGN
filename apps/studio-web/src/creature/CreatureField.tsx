@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react'
 import type {
   ConditionId,
   CreatureMapping,
@@ -7,7 +7,9 @@ import type {
   HabitatImpact,
   LivingFunctionId,
   OrganismId,
+  TouchRegionId,
 } from '@aura-spec/creature'
+import { touchRegionAt } from '@aura-spec/creature'
 
 interface CreatureFieldProps {
   mapping: CreatureMapping
@@ -21,6 +23,11 @@ interface CreatureFieldProps {
   fractal?: FractalDescriptor
   /** Energy of the user's manual gesture: the fractal filaments only appear then. */
   manualEnergy?: number
+  /** Active mouse/touch interferences by area of the creature. */
+  touchSignals?: Array<{ region: TouchRegionId; level: number }>
+  onTouchStart?: (region: TouchRegionId, pointerId: number) => void
+  onTouchMove?: (region: TouchRegionId | null, pointerId: number) => void
+  onTouchEnd?: (pointerId: number) => void
 }
 
 const FN_HUE: Record<LivingFunctionId, number> = {
@@ -58,10 +65,72 @@ const FUNCTION_ZONE: Record<LivingFunctionId, string> = {
   social: 'social',
 }
 
-export function CreatureField({ mapping, playing, label, functionId, organismId, conditionId, impact, parameters, fractal, manualEnergy }: CreatureFieldProps) {
+export function CreatureField({
+  mapping,
+  playing,
+  label,
+  functionId,
+  organismId,
+  conditionId,
+  impact,
+  parameters,
+  fractal,
+  manualEnergy,
+  touchSignals,
+  onTouchStart,
+  onTouchMove,
+  onTouchEnd,
+}: CreatureFieldProps) {
   const canvas = useRef<HTMLCanvasElement | null>(null)
-  const refs = useRef({ mapping, playing, functionId, organismId, conditionId, impact, parameters, fractal, manualEnergy })
-  refs.current = { mapping, playing, functionId, organismId, conditionId, impact, parameters, fractal, manualEnergy }
+  const refs = useRef({ mapping, playing, functionId, organismId, conditionId, impact, parameters, fractal, manualEnergy, touchSignals })
+  refs.current = { mapping, playing, functionId, organismId, conditionId, impact, parameters, fractal, manualEnergy, touchSignals }
+  const touchHandlers = useRef({ onTouchStart, onTouchMove, onTouchEnd })
+  touchHandlers.current = { onTouchStart, onTouchMove, onTouchEnd }
+  const activePointers = useRef(new Map<number, TouchRegionId | null>())
+
+  const regionAtPointer = (clientX: number, clientY: number): TouchRegionId | null => {
+    const element = canvas.current
+    if (!element) return null
+    const rect = element.getBoundingClientRect()
+    if (rect.width <= 0 || rect.height <= 0) return null
+    const { mapping: m, functionId: fn, conditionId: cond } = refs.current
+    const fnId = fn ?? 'social'
+    const base = Math.min(rect.width, rect.height)
+    const condScale = cond ? COND_SCALE[cond] : 1
+    const R = base * (0.23 + m.space.density * 0.10) * FN_SCALE[fnId] * condScale * 0.9
+    if (R <= 0) return null
+    const dx = clientX - rect.left - rect.width / 2
+    const dy = clientY - rect.top - rect.height / 2
+    return touchRegionAt(Math.hypot(dx, dy) / R)
+  }
+
+  const handlePointerDown = (event: ReactPointerEvent<HTMLCanvasElement>): void => {
+    const region = regionAtPointer(event.clientX, event.clientY)
+    if (!region) return
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId)
+    } catch {
+      // pointer capture may be unavailable
+    }
+    activePointers.current.set(event.pointerId, region)
+    touchHandlers.current.onTouchStart?.(region, event.pointerId)
+    event.preventDefault()
+  }
+
+  const handlePointerMove = (event: ReactPointerEvent<HTMLCanvasElement>): void => {
+    if (!activePointers.current.has(event.pointerId)) return
+    const region = regionAtPointer(event.clientX, event.clientY)
+    if (region !== activePointers.current.get(event.pointerId)) {
+      activePointers.current.set(event.pointerId, region)
+      touchHandlers.current.onTouchMove?.(region, event.pointerId)
+    }
+  }
+
+  const handlePointerEnd = (event: ReactPointerEvent<HTMLCanvasElement>): void => {
+    if (!activePointers.current.has(event.pointerId)) return
+    activePointers.current.delete(event.pointerId)
+    touchHandlers.current.onTouchEnd?.(event.pointerId)
+  }
 
   useEffect(() => {
     const element = canvas.current
@@ -300,6 +369,41 @@ export function CreatureField({ mapping, playing, label, functionId, organismId,
 
       drawCells(common, p)
 
+      // mouse / touch interference: show the area of the creature being held
+      const signals = refs.current.touchSignals ?? []
+      if (signals.length > 0) {
+        ctx.save()
+        ctx.globalCompositeOperation = 'lighter'
+        for (const signal of signals) {
+          const level = Math.max(0, Math.min(1, signal.level))
+          if (level <= 0.01) continue
+          const radius =
+            signal.region === 'core'
+              ? R * 0.32
+              : signal.region === 'membrane'
+                ? R * 0.76
+                : signal.region === 'outgrowth'
+                  ? R * 1.15
+                  : R * 1.7
+          const wobble = 1 + Math.sin(t * 9 + radius) * 0.035 * level
+          ctx.strokeStyle = `hsla(${hue + (signal.region === 'core' ? 40 : signal.region === 'membrane' ? 20 : signal.region === 'outgrowth' ? 0 : -25)}, 95%, 72%, ${0.22 + level * 0.5})`
+          ctx.lineWidth = 1.2 + level * 3
+          ctx.beginPath()
+          ctx.arc(cx, cy, radius * wobble, 0, Math.PI * 2)
+          ctx.stroke()
+          if (signal.region === 'core') {
+            const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 0.4)
+            glow.addColorStop(0, `hsla(${hue + 40}, 95%, 75%, ${level * 0.35})`)
+            glow.addColorStop(1, 'rgba(0,0,0,0)')
+            ctx.fillStyle = glow
+            ctx.beginPath()
+            ctx.arc(cx, cy, R * 0.4, 0, Math.PI * 2)
+            ctx.fill()
+          }
+        }
+        ctx.restore()
+      }
+
       // habitat: an arm reaches toward the room the function lives in
       const zone = FUNCTION_ZONE[fnId]
       const angle = HABITAT_ANGLE[zone] ?? 0
@@ -433,7 +537,15 @@ export function CreatureField({ mapping, playing, label, functionId, organismId,
 
   return (
     <div className="cr-field">
-      <canvas ref={canvas} aria-label={label} role="img" />
+      <canvas
+        ref={canvas}
+        aria-label={label}
+        role="img"
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerEnd}
+        onPointerCancel={handlePointerEnd}
+      />
       <span className="cr-field-label">{label}</span>
     </div>
   )

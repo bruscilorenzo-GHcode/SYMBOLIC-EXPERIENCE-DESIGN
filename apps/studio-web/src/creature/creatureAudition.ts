@@ -1,4 +1,4 @@
-import type { CreatureSoundMapping } from '@aura-spec/creature'
+import type { CreatureSoundMapping, TouchRegionId } from '@aura-spec/creature'
 import { DRUM_BOOST_GAIN, MIX_BANDS, PATCH_SOLO_GAIN, spectralGainWeight, type MixGains } from './mixBalance'
 import { generatePercussivePattern, type PercussionStyle } from '@aura-spec/creature'
 import { HouseSong } from './houseSong'
@@ -51,6 +51,13 @@ export class CreatureAudition {
   private autoVolumeTimer: number | null = null
   private autoVolumeEnabled = false
   private recordDest: MediaStreamAudioDestinationNode | null = null
+  private recordSource: AudioNode | null = null
+  private captureNode: AudioWorkletNode | ScriptProcessorNode | null = null
+  private captureSink: GainNode | null = null
+  private captureLeft: Float32Array[] = []
+  private captureRight: Float32Array[] = []
+  private captureSampleRate = 48000
+  private captureWorkletReady = false
   private drumTimer: number | null = null
   private drumStep = 0
   private mapping: CreatureSoundMapping | null = null
@@ -206,6 +213,189 @@ export class CreatureAudition {
     return this.recordDest?.stream ?? null
   }
 
+  /**
+   * Lossless PCM capture of the audible output (post master gain and
+   * compressor) for FLAC recording. Uses an AudioWorklet when available and
+   * falls back to a ScriptProcessor. Returns the sample rate and channel count.
+   */
+  async startPcmCapture(): Promise<{ sampleRate: number; channels: number } | null> {
+    const context = this.context
+    const source = this.recordSource
+    if (!context || !source) return null
+    this.cancelPcmCapture()
+    this.captureLeft = []
+    this.captureRight = []
+    this.captureSampleRate = context.sampleRate
+    const sink = context.createGain()
+    sink.gain.value = 0
+    sink.connect(context.destination)
+    this.captureSink = sink
+    let node: AudioWorkletNode | ScriptProcessorNode | null = null
+    if (context.audioWorklet && typeof AudioWorkletNode !== 'undefined') {
+      try {
+        if (!this.captureWorkletReady) {
+          const code = `class CreaturePcmCaptureProcessor extends AudioWorkletProcessor {
+  constructor() {
+    super()
+    this.capacity = 8192
+    this.left = new Float32Array(this.capacity)
+    this.right = new Float32Array(this.capacity)
+    this.offset = 0
+    this.port.onmessage = (event) => {
+      if (event.data && event.data.flush) this.flush()
+    }
+  }
+  flush() {
+    if (this.offset === 0) return
+    const left = this.left.slice(0, this.offset)
+    const right = this.right.slice(0, this.offset)
+    this.port.postMessage({ left, right }, [left.buffer, right.buffer])
+    this.offset = 0
+  }
+  process(inputs) {
+    const input = inputs[0]
+    const l = input && input[0]
+    if (l && l.length > 0) {
+      const r = input[1] ?? l
+      let written = 0
+      while (written < l.length) {
+        const space = this.capacity - this.offset
+        const take = Math.min(space, l.length - written)
+        this.left.set(l.subarray(written, written + take), this.offset)
+        this.right.set(r.subarray(written, written + take), this.offset)
+        this.offset += take
+        written += take
+        if (this.offset >= this.capacity) this.flush()
+      }
+    }
+    return true
+  }
+}
+registerProcessor('creature-pcm-capture', CreaturePcmCaptureProcessor);`
+          const url = URL.createObjectURL(new Blob([code], { type: 'application/javascript' }))
+          await context.audioWorklet.addModule(url)
+          URL.revokeObjectURL(url)
+          this.captureWorkletReady = true
+        }
+        const worklet = new AudioWorkletNode(context, 'creature-pcm-capture', {
+          numberOfInputs: 1,
+          numberOfOutputs: 1,
+          channelCount: 2,
+          channelCountMode: 'explicit',
+          channelInterpretation: 'speakers',
+        })
+        worklet.port.onmessage = (event: MessageEvent) => {
+          const data = event.data as { left?: Float32Array; right?: Float32Array }
+          if (data.left && data.left.length > 0) this.captureLeft.push(data.left)
+          if (data.right && data.right.length > 0) this.captureRight.push(data.right)
+        }
+        node = worklet
+      } catch {
+        node = null
+      }
+    }
+    if (!node) {
+      const processor = context.createScriptProcessor(4096, 2, 2)
+      processor.onaudioprocess = (event) => {
+        const left = event.inputBuffer.getChannelData(0)
+        const right = event.inputBuffer.numberOfChannels > 1 ? event.inputBuffer.getChannelData(1) : left
+        this.captureLeft.push(new Float32Array(left))
+        this.captureRight.push(new Float32Array(right))
+      }
+      node = processor
+    }
+    try {
+      source.connect(node)
+      node.connect(sink)
+    } catch {
+      this.cancelPcmCapture()
+      return null
+    }
+    this.captureNode = node
+    return { sampleRate: context.sampleRate, channels: 2 }
+  }
+
+  /** Stop the PCM capture and return planar channels ready for FLAC encoding. */
+  async stopPcmCapture(): Promise<{ sampleRate: number; channels: Float32Array[] } | null> {
+    if (!this.captureNode) return null
+    if (this.captureNode instanceof AudioWorkletNode) {
+      try {
+        this.captureNode.port.postMessage({ flush: true })
+      } catch {
+        // flush is best effort
+      }
+      await new Promise((resolve) => window.setTimeout(resolve, 60))
+    }
+    try {
+      this.recordSource?.disconnect(this.captureNode)
+    } catch {
+      // already disconnected
+    }
+    try {
+      this.captureNode.disconnect()
+    } catch {
+      // already disconnected
+    }
+    if (this.captureNode instanceof AudioWorkletNode) this.captureNode.port.onmessage = null
+    this.captureNode = null
+    try {
+      this.captureSink?.disconnect()
+    } catch {
+      // already disconnected
+    }
+    this.captureSink = null
+    const totalLeft = this.captureLeft.reduce((sum, chunk) => sum + chunk.length, 0)
+    const rightChunks = this.captureRight.length > 0 ? this.captureRight : this.captureLeft
+    const totalRight = rightChunks.reduce((sum, chunk) => sum + chunk.length, 0)
+    const frames = Math.min(totalLeft, totalRight)
+    const leftChunks = this.captureLeft
+    this.captureLeft = []
+    this.captureRight = []
+    if (frames <= 0) return null
+    const left = new Float32Array(frames)
+    const right = new Float32Array(frames)
+    let offset = 0
+    for (const chunk of leftChunks) {
+      if (offset >= frames) break
+      const take = Math.min(chunk.length, frames - offset)
+      left.set(chunk.subarray(0, take), offset)
+      offset += take
+    }
+    offset = 0
+    for (const chunk of rightChunks) {
+      if (offset >= frames) break
+      const take = Math.min(chunk.length, frames - offset)
+      right.set(chunk.subarray(0, take), offset)
+      offset += take
+    }
+    return { sampleRate: this.captureSampleRate, channels: [left, right] }
+  }
+
+  cancelPcmCapture(): void {
+    if (this.captureNode) {
+      try {
+        this.recordSource?.disconnect(this.captureNode)
+      } catch {
+        // ignore
+      }
+      try {
+        this.captureNode.disconnect()
+      } catch {
+        // ignore
+      }
+      if (this.captureNode instanceof AudioWorkletNode) this.captureNode.port.onmessage = null
+    }
+    this.captureNode = null
+    try {
+      this.captureSink?.disconnect()
+    } catch {
+      // ignore
+    }
+    this.captureSink = null
+    this.captureLeft = []
+    this.captureRight = []
+  }
+
   async start(mapping: CreatureSoundMapping): Promise<void> {
     if (this.playing) {
       this.update(mapping)
@@ -299,6 +489,8 @@ export class CreatureAudition {
     const recordDest = context.createMediaStreamDestination()
     compressor.connect(recordDest)
     this.recordDest = recordDest
+    this.recordSource = compressor
+    this.captureWorkletReady = false
 
     for (let index = 0; index < MAX_VOICES; index++) {
       const voice = context.createOscillator()
@@ -404,7 +596,7 @@ export class CreatureAudition {
    * A performance gesture: an immediate disruptive burst of microtonal stabs
    * and noise. Called when the performer clicks an organ in the habitat.
    */
-  disrupt(level = 1): void {
+  disrupt(level = 1, region?: TouchRegionId): void {
     if (!this.playing || !this.context || !this.musicGain || !this.mapping) return
     const context = this.context
     const mapping = this.mapping
@@ -412,25 +604,26 @@ export class CreatureAudition {
     // (microtonal, not on the semitone grid), timing and envelopes.
     const strength = Math.min(1, Math.max(0.3, (0.4 + Math.random() * 0.6) * level))
     const now = context.currentTime
-    const count = 3 + Math.round(Math.random() * 8)
+    const pitchScale = region === 'core' ? 0.7 : region === 'membrane' ? 1 : region === 'outgrowth' ? 1.4 : region === 'field' ? 1.7 : 1
+    const count = (region === 'core' ? 4 : region === 'outgrowth' ? 7 : 3) + Math.round(Math.random() * 8)
     for (let i = 0; i < count; i++) {
       const cents = Math.random() * 1200
       const octave = 1 + Math.floor(Math.random() * 4)
-      const hz = mapping.baseHz * octave * 2 ** (cents / 1200)
+      const hz = mapping.baseHz * octave * pitchScale * 2 ** (cents / 1200)
       const osc = context.createOscillator()
       const gain = context.createGain()
       const band = context.createBiquadFilter()
       band.type = 'bandpass'
       const start = now + Math.random() * 0.28
-      band.frequency.setValueAtTime(900 + Math.random() * 5200, start)
-      band.frequency.exponentialRampToValueAtTime(300 + Math.random() * 2000, start + 0.06 + Math.random() * 0.16)
+      band.frequency.setValueAtTime((900 + Math.random() * 5200) / pitchScale, start)
+      band.frequency.exponentialRampToValueAtTime((300 + Math.random() * 2000) * pitchScale, start + 0.06 + Math.random() * 0.16)
       band.Q.value = 2 + Math.random() * 8
       osc.type = Math.random() > 0.5 ? 'square' : Math.random() > 0.5 ? 'triangle' : 'sawtooth'
       osc.frequency.setValueAtTime(hz, start)
-      const level = 0.015 + Math.random() * (0.02 + strength * 0.09)
+      const gainLevel = 0.015 + Math.random() * (0.02 + strength * 0.09)
       const decay = 0.03 + Math.random() * 0.16
       gain.gain.setValueAtTime(0.0001, start)
-      gain.gain.linearRampToValueAtTime(level, start + 0.003 + Math.random() * 0.01)
+      gain.gain.linearRampToValueAtTime(gainLevel, start + 0.003 + Math.random() * 0.01)
       gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.02 + decay)
       osc.connect(band).connect(gain).connect(this.musicGain)
       osc.start(start)
@@ -443,14 +636,14 @@ export class CreatureAudition {
     noise.buffer = buffer
     const band = context.createBiquadFilter()
     band.type = 'bandpass'
-    band.frequency.value = 900 + Math.random() * 2600
+    band.frequency.value = (900 + Math.random() * 2600) * pitchScale
     band.Q.value = 2
     const gain = context.createGain()
     gain.gain.setValueAtTime(0.03 + strength * 0.05, now)
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22)
     noise.connect(band).connect(gain).connect(this.musicGain)
     noise.start(now)
-    this.filter?.frequency.setTargetAtTime(500 + strength * 1400, now, 0.05)
+    this.filter?.frequency.setTargetAtTime((500 + strength * 1400) / pitchScale, now, 0.05)
   }
 
   /**
@@ -594,6 +787,7 @@ export class CreatureAudition {
   stop(): void {
     if (!this.context) return
     const context = this.context
+    this.cancelPcmCapture()
     this.playing = false
     if (this.glitchTimer !== null) window.clearTimeout(this.glitchTimer)
     if (this.accentTimer !== null) window.clearTimeout(this.accentTimer)
@@ -667,6 +861,8 @@ export class CreatureAudition {
     this.patchBus = null
     this.drumBus = null
     this.recordDest = null
+    this.recordSource = null
+    this.captureWorkletReady = false
     this.breathLfo = null
     this.breathDepth = null
     this.mapping = null

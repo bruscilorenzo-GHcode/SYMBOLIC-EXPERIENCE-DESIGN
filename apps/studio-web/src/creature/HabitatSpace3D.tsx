@@ -28,6 +28,7 @@ import {
   creaturePalette,
   habitatOrganForm,
   streetProfile,
+  strokeClosure,
   type HabitatOrganForm,
 } from '@aura-spec/creature'
 import './creature.css'
@@ -35,6 +36,21 @@ import './creature.css'
 type HabitatPreset = 'inhabit' | 'outside' | 'inside' | 'focus'
 type StreetPreset = 'inhabit' | 'human' | 'orbit' | 'traffic'
 type Variant = 'habitat' | 'street'
+
+export interface HabitatWarp {
+  holding: boolean
+  targetX: number
+  targetY: number
+  targetEnergy: number
+  energy: number
+}
+
+export interface StreetPointer {
+  x: number
+  y: number
+  down: boolean
+  active: boolean
+}
 
 interface SpaceProps {
   mapping: CreatureMapping
@@ -76,8 +92,14 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
   const [streetPreset, setStreetPreset] = useState<StreetPreset>('inhabit')
   const [events, setEvents] = useState<string[]>([])
   const [patchMode, setPatchMode] = useState(false)
+  const [plasmaMode, setPlasmaMode] = useState(false)
   const [lines, setLines] = useState<Array<{ id: number; points: Array<[number, number]>; closed: boolean; seed: number }>>([])
   const [drawing, setDrawing] = useState<Array<[number, number]> | null>(null)
+  const drawingRef = useRef<Array<[number, number]>>([])
+  const [streetPulse, setStreetPulse] = useState(0)
+  const habitatWarp = useRef<HabitatWarp>({ holding: false, targetX: 0, targetY: 0, targetEnergy: 0, energy: 0 })
+  const plasmaPointer = useRef<number | null>(null)
+  const streetPointer = useRef<StreetPointer>({ x: 0.5, y: 0.5, down: false, active: false })
   const [clones, setClones] = useState<Record<string, number>>({})
   const [abstractZones, setAbstractZones] = useState<Record<string, number>>({})
   const [coverage, setCoverage] = useState(0)
@@ -158,7 +180,12 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
     setVariant(next)
     setLines([])
     setDrawing(null)
+    drawingRef.current = []
     setPatchMode(false)
+    setPlasmaMode(false)
+    plasmaPointer.current = null
+    habitatWarp.current = { holding: false, targetX: 0, targetY: 0, targetEnergy: 0, energy: 0 }
+    streetPointer.current = { x: 0.5, y: 0.5, down: false, active: false }
     setLoopOn(false)
     gesturesRef.current = []
     setGestureCount(0)
@@ -170,43 +197,77 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
     space.onStreetDisrupt?.(label)
     space.onProliferate?.()
     setExtraCars((value) => Math.min(12, value + 1))
+    setStreetPulse((value) => value + 1)
     setDisruptTick((value) => value + 1)
     recordGesture({ kind: 'street', label })
     setEvents((previous) => [`DISRUPT · MG Road · ${label}`, ...previous].slice(0, 3))
   }
 
+  const handleStreetFusion = (label: string): void => {
+    space.onStreetDisrupt?.(label)
+    space.onProliferate?.()
+    setStreetPulse((value) => value + 1)
+    setDisruptTick((value) => value + 1)
+    setEvents((previous) => [`FUSION · MG Road · ${label}`, ...previous].slice(0, 3))
+  }
+
+  const handleHabitatMorph = (nx?: number, nz?: number): void => {
+    const warp = habitatWarp.current
+    warp.holding = false
+    warp.targetX = nx ?? (Math.random() * 2 - 1) * 0.75
+    warp.targetY = nz ?? (Math.random() * 2 - 1) * 0.75
+    warp.targetEnergy = 1
+    space.onProliferate?.()
+    setDisruptTick((value) => value + 1)
+    setEvents((previous) => [`SHAPE · ${t('habitat muta', 'habitat morphs')}`, ...previous].slice(0, 3))
+  }
+
   const finishPatch = (): void => {
-    if (!drawing || drawing.length < 3) {
-      setDrawing(null)
-      return
-    }
-    const first = drawing[0]!
-    const last = drawing[drawing.length - 1]!
-    let length = 0
-    for (let i = 1; i < drawing.length; i++) {
-      length += Math.hypot(drawing[i]![0] - drawing[i - 1]![0], drawing[i]![1] - drawing[i - 1]![1])
-    }
-    if (length < 12) {
-      setDrawing(null)
-      return
-    }
-    const closed = Math.hypot(last[0] - first[0], last[1] - first[1]) < 5 && drawing.length >= 8
+    const points = drawingRef.current
+    drawingRef.current = []
+    setDrawing(null)
+    if (points.length < 3) return
+    const closure = strokeClosure(points, 7)
+    if (closure.length < 12) return
+    const closed = closure.closed
+    const stored: Array<[number, number]> = closed ? [...points, [points[0]![0], points[0]![1]]] : [...points]
     patchCounter.current += 1
     const id = patchCounter.current
-    setLines((previous) => [...previous, { id, points: drawing, closed, seed: Date.now() + id }])
+    const seed = Date.now() + id
+    setLines((previous) => [...previous, { id, points: stored, closed, seed }])
     setEvents((previous) => [
       `${closed ? 'RITMO' : 'SOLO'} ${String(id).padStart(2, '0')} · ${closed ? t('pattern ritmico', 'rhythmic pattern') : t('suono continuo', 'continuous tone')}`,
       ...previous,
     ].slice(0, 3))
-    const seed = Date.now() + id
     space.onPatch?.(seed, closed)
     recordGesture({ kind: 'patch', seed, closed })
-    setDrawing(null)
+    if (variant === 'habitat') {
+      // A drawn shape reshapes the habitat: its centroid pulls the organs and
+      // closed loops add a persistent twist to the rooms.
+      let cx = 0
+      let cy = 0
+      for (const [x, y] of points) {
+        cx += x
+        cy += y
+      }
+      cx /= points.length
+      cy /= points.length
+      const warp = habitatWarp.current
+      warp.holding = false
+      warp.targetX = Math.max(-1, Math.min(1, ((cx - 50) / 50) * 1.4))
+      warp.targetY = Math.max(-1, Math.min(1, ((cy - 50) / 50) * 1.4))
+      warp.targetEnergy = closed ? 1 : 0.6
+      space.onProliferate?.()
+    } else {
+      setStreetPulse((value) => value + 1)
+    }
   }
 
   const clearLines = (): void => {
     setLines([])
     setDrawing(null)
+    drawingRef.current = []
+    habitatWarp.current = { holding: false, targetX: 0, targetY: 0, targetEnergy: 0, energy: 0 }
     setLoopOn(false)
     gesturesRef.current = []
     setGestureCount(0)
@@ -289,7 +350,30 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
 
   return (
     <div className="cr-space-overlay" role="dialog" aria-modal="true" aria-label="Habitat 3D">
-      <div className="hsp3d">
+      <div
+        className="hsp3d"
+        onPointerMove={(event) => {
+          if (variant !== 'street' || patchMode) return
+          if ((event.target as HTMLElement).tagName !== 'CANVAS') return
+          const rect = event.currentTarget.getBoundingClientRect()
+          streetPointer.current.x = (event.clientX - rect.left) / Math.max(1, rect.width)
+          streetPointer.current.y = (event.clientY - rect.top) / Math.max(1, rect.height)
+          streetPointer.current.active = true
+        }}
+        onPointerDown={(event) => {
+          if (variant !== 'street' || patchMode) return
+          if ((event.target as HTMLElement).tagName !== 'CANVAS') return
+          streetPointer.current.down = true
+          streetPointer.current.active = true
+        }}
+        onPointerUp={() => {
+          streetPointer.current.down = false
+        }}
+        onPointerLeave={() => {
+          streetPointer.current.down = false
+          streetPointer.current.active = false
+        }}
+      >
         <Canvas dpr={0.6} gl={{ antialias: false }} camera={{ position: [9, 7, 11], fov: 68 }}>
           <color attach="background" args={[variant === 'street' ? '#0c0a1e' : '#120a2a']} />
           <fog attach={variant} args={[variant === 'street' ? '#0c0a1e' : '#120a2a', 16, 40]} />
@@ -315,6 +399,8 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
               patchesRef={patchesRef}
               onCollide={handleCollision}
               onDisrupt={handleDisrupt}
+              warpRef={habitatWarp}
+              onMorph={handleHabitatMorph}
             />
           ) : (
             <StreetScene
@@ -329,6 +415,9 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
               patchesRef={patchesRef}
               onCollide={handleCollision}
               onInterfere={handleStreet}
+              streetPulse={streetPulse}
+              pointerRef={streetPointer}
+              onFusion={handleStreetFusion}
             />
           )}
           <OrbitControls
@@ -420,19 +509,56 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
               const x = ((event.clientX - rect.left) / rect.width) * 100
               const y = ((event.clientY - rect.top) / rect.height) * 100
               event.currentTarget.setPointerCapture(event.pointerId)
+              drawingRef.current = [[x, y]]
               setDrawing([[x, y]])
             }}
             onPointerMove={(event) => {
-              if (!drawing) return
+              if (drawingRef.current.length === 0) return
               const rect = event.currentTarget.getBoundingClientRect()
               const x = ((event.clientX - rect.left) / rect.width) * 100
               const y = ((event.clientY - rect.top) / rect.height) * 100
-              const lastPoint = drawing[drawing.length - 1]
+              const points = drawingRef.current
+              const lastPoint = points[points.length - 1]
               if (lastPoint && Math.hypot(lastPoint[0] - x, lastPoint[1] - y) < 0.8) return
-              setDrawing([...drawing, [x, y]])
+              const next: Array<[number, number]> = [...points, [x, y]]
+              drawingRef.current = next
+              setDrawing(next)
             }}
             onPointerUp={finishPatch}
-            onPointerCancel={() => setDrawing(null)}
+            onPointerCancel={() => {
+              drawingRef.current = []
+              setDrawing(null)
+            }}
+          />
+        ) : plasmaMode && variant === 'habitat' ? (
+          <div
+            className="hsp3d-draw hsp3d-plasma"
+            onPointerDown={(event) => {
+              const rect = event.currentTarget.getBoundingClientRect()
+              plasmaPointer.current = event.pointerId
+              event.currentTarget.setPointerCapture(event.pointerId)
+              const warp = habitatWarp.current
+              warp.holding = true
+              warp.targetX = Math.max(-1, Math.min(1, ((event.clientX - rect.left) / rect.width - 0.5) * 2))
+              warp.targetY = Math.max(-1, Math.min(1, ((event.clientY - rect.top) / rect.height - 0.5) * 2))
+              warp.targetEnergy = 1
+            }}
+            onPointerMove={(event) => {
+              if (plasmaPointer.current !== event.pointerId) return
+              const rect = event.currentTarget.getBoundingClientRect()
+              const warp = habitatWarp.current
+              warp.targetX = Math.max(-1, Math.min(1, ((event.clientX - rect.left) / rect.width - 0.5) * 2))
+              warp.targetY = Math.max(-1, Math.min(1, ((event.clientY - rect.top) / rect.height - 0.5) * 2))
+              warp.targetEnergy = 1
+            }}
+            onPointerUp={() => {
+              plasmaPointer.current = null
+              habitatWarp.current.holding = false
+            }}
+            onPointerCancel={() => {
+              plasmaPointer.current = null
+              habitatWarp.current.holding = false
+            }}
           />
         ) : null}
         <div className="hsp3d-hud">
@@ -505,9 +631,29 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
         </div>
 
         <div className="hsp3d-patchbar" role="group" aria-label={t('Linee e glitch', 'Lines and glitch')}>
-          <button type="button" className={patchMode ? 'is-active' : ''} onClick={() => setPatchMode((value) => !value)}>
+          <button
+            type="button"
+            className={patchMode ? 'is-active' : ''}
+            onClick={() => {
+              setPatchMode((value) => !value)
+              setPlasmaMode(false)
+            }}
+          >
             {patchMode ? t('Traccia: ON', 'Draw: ON') : t('Traccia linee', 'Draw lines')}
           </button>
+          {variant === 'habitat' ? (
+            <button
+              type="button"
+              className={plasmaMode ? 'is-active' : ''}
+              onClick={() => {
+                setPlasmaMode((value) => !value)
+                setPatchMode(false)
+              }}
+              title={t('Trascina per deformare l’habitat', 'Drag to reshape the habitat')}
+            >
+              {plasmaMode ? t('Plasma: ON', 'Plasma: ON') : 'Plasma'}
+            </button>
+          ) : null}
           <button
             type="button"
             className={loopOn ? 'is-loop' : ''}
@@ -541,8 +687,8 @@ export function HabitatSpaceOverlay({ onClose, ...space }: SpaceProps & { onClos
         <div className="hsp3d-disrupt" style={{ opacity: (space.disruptLevel ?? 0) * 0.35 }} aria-hidden="true" />
         <p className="hsp3d-hint">
           {t(
-            'Trascina per esplorare · clicca organi o strada per un glitch · Traccia linee · Loop per ripetere i gesti · ESC per chiudere',
-            'Drag to explore · the view stays where you leave it · colours and hecticness follow the creature · ESC to close',
+            'Trascina per esplorare · clicca organi o strada per un glitch · Traccia linee (cerchi chiusi = ritmo) · Habitat: Plasma per deformare, linee per piegare le stanze · Strada: mouse e linee fondono i veicoli · Loop · ESC',
+            'Drag to explore · click organs or street for a glitch · Draw lines (closed loops = rhythm) · Habitat: Plasma to reshape, lines bend the rooms · Street: mouse and lines fuse vehicles · Loop · ESC',
           )}
         </p>
         <div className="hsp3d-scan" aria-hidden="true" />
@@ -570,6 +716,8 @@ function HabitatScene({
   patchesRef,
   onCollide,
   onDisrupt,
+  warpRef,
+  onMorph,
 }: {
   mapping: CreatureMapping
   correlation: HabitatCorrelation
@@ -588,8 +736,12 @@ function HabitatScene({
   patchesRef: React.MutableRefObject<Array<{ points: Array<[number, number]>; closed: boolean }>>
   onCollide: (target: 'organ' | 'vehicle' | 'human', zone?: HumanFunctionZone) => void
   onDisrupt: (zone: HumanFunctionZone) => void
+  warpRef: React.MutableRefObject<HabitatWarp>
+  onMorph: (nx?: number, nz?: number) => void
 }) {
   const house = useRef<THREE.Group>(null)
+  const chamberRefs = useRef<Array<THREE.Group | null>>([])
+  const targetVec = useMemo(() => new THREE.Vector3(), [])
   const camera = useThree((state) => state.camera)
   const collideCooldown = useRef<Record<string, number>>({})
   const shake = useRef(0)
@@ -628,8 +780,77 @@ function HabitatScene({
     }
   })
 
+  // Shape alteration: plasma drag, drawn shapes and a slow organic drift move,
+  // rotate and scale the four organ chambers so the habitat is never static.
+  useFrame((state, delta) => {
+    const warp = warpRef.current
+    if (!warp.holding) {
+      warp.targetEnergy = Math.max(0, warp.targetEnergy - delta * 0.34)
+      const relax = Math.max(0, 1 - delta * 0.3)
+      warp.targetX *= relax
+      warp.targetY *= relax
+    }
+    warp.energy += (warp.targetEnergy - warp.energy) * Math.min(1, delta * 4.5)
+    const patches = patchesRef.current
+    let cx = 0
+    let cy = 0
+    let weight = 0
+    let twist = 0
+    patches.forEach((patch, index) => {
+      let sx = 0
+      let sy = 0
+      for (const [x, y] of patch.points) {
+        sx += x
+        sy += y
+      }
+      const count = Math.max(1, patch.points.length)
+      const w = patch.closed ? 0.95 : 0.45
+      cx += (((sx / count) - 50) / 50) * w
+      cy += (((sy / count) - 50) / 50) * w
+      weight += w
+      if (patch.closed) twist += (index % 2 === 0 ? 1 : -1) * 0.5
+    })
+    const inv = weight > 0 ? 1 / weight : 0
+    const pullX = cx * inv
+    const pullZ = cy * inv
+    const t = state.clock.elapsedTime
+    chamberRefs.current.forEach((chamber, index) => {
+      if (!chamber) return
+      const zone = HUMAN_FUNCTION_ZONES[index]!
+      const [baseX, baseZ] = ROOM_POS[zone.id]
+      const vitality = impact.zones[zone.id]
+      const driftX = Math.sin(t * (0.34 + index * 0.07) + index * 1.9) * (0.1 + warp.energy * 0.25)
+      const driftZ = Math.cos(t * (0.29 + index * 0.06) + index * 1.3) * (0.1 + warp.energy * 0.25)
+      const sign = index % 2 === 0 ? 1 : -1
+      const tx = baseX + driftX + warp.targetX * (1.5 + warp.energy * 0.8) + pullX * 1.7 + twist * 0.2 * sign
+      const tz = baseZ + driftZ + warp.targetY * (1.5 + warp.energy * 0.8) + pullZ * 1.7
+      targetVec.set(tx, 0, tz)
+      chamber.position.lerp(targetVec, Math.min(1, delta * 2.4))
+      chamber.rotation.y += delta * (0.06 + warp.energy * 0.5 + weight * 0.18 + Math.abs(twist) * 0.25) * sign
+      const scale = 1 + Math.sin(t * 0.7 + index * 1.4) * 0.045 + warp.energy * 0.14 + weight * 0.06 * (0.5 + vitality)
+      chamber.scale.setScalar(scale)
+    })
+    if (house.current) {
+      house.current.rotation.y = Math.sin(t * 0.12) * (0.012 + warp.energy * 0.05 + Math.min(0.05, patches.length * 0.012))
+    }
+  })
+
   return (
     <group ref={house}>
+      <mesh
+        position={[0, -0.72, 0]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        onClick={(event) => {
+          event.stopPropagation()
+          onMorph(
+            Math.max(-1, Math.min(1, event.point.x / 3.5)),
+            Math.max(-1, Math.min(1, event.point.z / 3.5)),
+          )
+        }}
+      >
+        <planeGeometry args={[24, 24]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
       <mesh position={[0, -0.1, 0]}>
         <boxGeometry args={[7, 0.2, 7]} />
         <meshBasicMaterial color={palette.rooms[2]} />
@@ -648,23 +869,29 @@ function HabitatScene({
       )}
 
       {HUMAN_FUNCTION_ZONES.map((zone, index) => (
-        <OrganChamber
+        <group
           key={zone.id}
-          zone={zone}
-          index={index}
-          vitality={impact.zones[zone.id]}
-          pulse={pulse}
-          active={zone.functionId === functionId}
-          conditionId={conditionId}
-          palette={palette}
-          form={habitatOrganForm(zone.id, organismId, parameters, mapping)}
-          disruptLevel={disruptLevel}
-          disruptTick={disruptTick}
-          clones={clones[zone.id] ?? 0}
-          abstractLevel={abstractZones[zone.id] ?? 0}
-          energy={mapping.sound.energy}
-          onDisrupt={onDisrupt}
-        />
+          ref={(node) => {
+            chamberRefs.current[index] = node
+          }}
+        >
+          <OrganChamber
+            zone={zone}
+            index={index}
+            vitality={impact.zones[zone.id]}
+            pulse={pulse}
+            active={zone.functionId === functionId}
+            conditionId={conditionId}
+            palette={palette}
+            form={habitatOrganForm(zone.id, organismId, parameters, mapping)}
+            disruptLevel={disruptLevel}
+            disruptTick={disruptTick}
+            clones={clones[zone.id] ?? 0}
+            abstractLevel={abstractZones[zone.id] ?? 0}
+            energy={mapping.sound.energy}
+            onDisrupt={onDisrupt}
+          />
+        </group>
       ))}
 
       <CreatureInterior palette={palette} pulse={pulse} mapping={mapping} />
@@ -1319,6 +1546,9 @@ function StreetScene({
   patchesRef,
   onCollide,
   onInterfere,
+  streetPulse,
+  pointerRef,
+  onFusion,
 }: {
   mapping: CreatureMapping
   mobility: CityMobilityMapping
@@ -1331,6 +1561,9 @@ function StreetScene({
   patchesRef: React.MutableRefObject<Array<{ points: Array<[number, number]>; closed: boolean }>>
   onCollide: (target: 'organ' | 'vehicle' | 'human', zone?: HumanFunctionZone) => void
   onInterfere: (label: string) => void
+  streetPulse: number
+  pointerRef: React.MutableRefObject<StreetPointer>
+  onFusion: (label: string) => void
 }) {
   const roadRef = useRef<THREE.Group>(null)
   const camera = useThree((state) => state.camera)
@@ -1339,11 +1572,11 @@ function StreetScene({
   const boardedRef = useRef<number | null>(null)
   const collideCooldown = useRef<Record<number, number>>({})
   const human = useRef<THREE.Group>(null)
-  const vehicles = useMemo<Vehicle[]>(() => {
+  const VEHICLE_TYPES: Vehicle['type'][] = ['bus', 'auto', 'car', 'scooter']
+  const baseVehicles = useMemo<Vehicle[]>(() => {
     const list: Vehicle[] = []
-    const types: Vehicle['type'][] = ['bus', 'auto', 'car', 'scooter']
-    for (let i = 0; i < profile.vehicles + extraCars; i++) {
-      const type = types[i % 4]!
+    for (let i = 0; i < profile.vehicles; i++) {
+      const type = VEHICLE_TYPES[i % 4]!
       list.push({
         type,
         lane: type === 'bus' ? 0 : type === 'auto' ? 1 : type === 'car' ? 2 : 3,
@@ -1353,6 +1586,40 @@ function StreetScene({
       })
     }
     return list
+  }, [profile.vehicles])
+  const [vehicles, setVehicles] = useState<Vehicle[]>(baseVehicles)
+  const fusedRef = useRef<number[]>([])
+  const [fusedView, setFusedView] = useState<number[]>([])
+  const fusionCooldown = useRef(0)
+  const pulseApplied = useRef(0)
+  const pointerWorld = useMemo(() => new THREE.Vector3(), [])
+
+  useEffect(() => {
+    setVehicles(baseVehicles)
+    fusedRef.current = []
+    setFusedView([])
+    fusionCooldown.current = 0
+    pulseApplied.current = 0
+  }, [baseVehicles])
+
+  // Extra cars are appended without resetting the existing fused vehicles.
+  useEffect(() => {
+    setVehicles((previous) => {
+      const target = profile.vehicles + extraCars
+      if (previous.length >= target) return previous
+      const next = [...previous]
+      for (let i = previous.length; i < target; i++) {
+        const type = VEHICLE_TYPES[i % 4]!
+        next.push({
+          type,
+          lane: type === 'bus' ? 0 : type === 'auto' ? 1 : type === 'car' ? 2 : 3,
+          offset: Math.random() * 30 - 15,
+          z: Math.random() * 30 - 15,
+          speed: 0.6 + Math.random() * 0.7,
+        })
+      }
+      return next
+    })
   }, [profile.vehicles, extraCars])
 
   // Disruptive events make the vehicles morph into one another.
@@ -1360,6 +1627,51 @@ function StreetScene({
     if (disruptTick <= 0) return
     setTypes(vehicles.map(() => (['bus', 'auto', 'car', 'scooter'][Math.floor(Math.random() * 4)] as Vehicle['type'])))
   }, [disruptTick, vehicles])
+
+  const fuseVehicles = (hostIndex: number, absorbIndex: number | null, reason: string): void => {
+    if (hostIndex < 0 || hostIndex >= vehicles.length) return
+    const next = [...fusedRef.current]
+    while (next.length < vehicles.length) next.push(0)
+    let add = 1
+    if (absorbIndex !== null && absorbIndex !== hostIndex && absorbIndex >= 0 && absorbIndex < vehicles.length) {
+      add += next[absorbIndex] ?? 0
+      next[absorbIndex] = 0
+      const absorbed = vehicles[absorbIndex]!
+      absorbed.z += 14
+      if (absorbed.z > 16) absorbed.z -= 32
+    }
+    next[hostIndex] = Math.min(6, (next[hostIndex] ?? 0) + add)
+    fusedRef.current = next
+    setFusedView(next)
+    setTypes((previous) => {
+      const list = previous.length === vehicles.length ? [...previous] : vehicles.map((v) => v.type)
+      const current = list[hostIndex] ?? vehicles[hostIndex]!.type
+      list[hostIndex] = VEHICLE_TYPES[(VEHICLE_TYPES.indexOf(current) + 1) % VEHICLE_TYPES.length]!
+      return list
+    })
+    onFusion(reason)
+  }
+
+  // Mouse clicks / pulses fuse vehicles near the pointer or at the pulse target.
+  useEffect(() => {
+    if (streetPulse <= pulseApplied.current || vehicles.length === 0) return
+    pulseApplied.current = streetPulse
+    const now = performance.now()
+    if (now - fusionCooldown.current < 250) return
+    fusionCooldown.current = now
+    const target = streetPulse % vehicles.length
+    let nearest = -1
+    let nearestDistance = 6
+    vehicles.forEach((vehicle, index) => {
+      if (index === target) return
+      const distance = Math.hypot(laneX(vehicle.lane) - laneX(vehicles[target]!.lane), vehicle.z - vehicles[target]!.z)
+      if (distance < nearestDistance) {
+        nearestDistance = distance
+        nearest = index
+      }
+    })
+    fuseVehicles(target, nearest, 'pulse')
+  }, [streetPulse, vehicles])
 
   useFrame((state, delta) => {
     const t = state.clock.elapsedTime
@@ -1379,7 +1691,41 @@ function StreetScene({
       human.current.rotation.y = Math.sin(t * (0.2 + complexity * 0.4)) * 0.5
     }
 
-    // Collisions with the drawn lines / closed surfaces → abstract forms.
+    // Mouse force field: vehicles are pulled toward the pointer; holding the
+    // mouse near them fuses them into larger, more intricate compounds.
+    const pointer = pointerRef.current
+    if (pointer.active) {
+      pointerWorld.set(pointer.x * 2 - 1, -(pointer.y * 2 - 1), 0.5).unproject(camera)
+      pointerWorld.sub(camera.position).normalize()
+      const tHit = -camera.position.y / (pointerWorld.y || -1e-6)
+      pointerWorld.multiplyScalar(tHit).add(camera.position)
+      const now = performance.now()
+      vehicles.forEach((vehicle, index) => {
+        const vx = laneX(vehicle.lane)
+        const dx = pointerWorld.x - vx
+        const dz = pointerWorld.z - vehicle.z
+        const dist = Math.hypot(dx, dz)
+        if (dist > 8) return
+        const pull = (1 - dist / 8) * (pointer.down ? 2.2 : 0.55) * delta * (0.5 + complexity)
+        vehicle.z += dz * pull
+        if (pointer.down && dist < 2.6 && now - fusionCooldown.current > 650) {
+          fusionCooldown.current = now
+          let nearest = -1
+          let nearestDistance = 6
+          vehicles.forEach((other, j) => {
+            if (j === index) return
+            const otherDist = Math.hypot(laneX(other.lane) - vx, other.z - vehicle.z)
+            if (otherDist < nearestDistance) {
+              nearestDistance = otherDist
+              nearest = j
+            }
+          })
+          fuseVehicles(index, nearest >= 0 ? nearest : null, 'mouse')
+        }
+      })
+    }
+
+    // Collisions with the drawn lines / closed surfaces → fused compound forms.
     const patches = patchesRef.current
     if (patches.length > 0) {
       const now = performance.now()
@@ -1391,11 +1737,17 @@ function StreetScene({
         const py = (-projected.y * 0.5 + 0.5) * 100
         if (!hitsPatches(px, py, patches)) return
         collideCooldown.current[index] = now
-        setTypes((previous) => {
-          const next = [...previous]
-          next[index] = (['bus', 'auto', 'car', 'scooter'] as Vehicle['type'][])[Math.floor(Math.random() * 4)]!
-          return next
+        let nearest = -1
+        let nearestDistance = 5.5
+        vehicles.forEach((other, j) => {
+          if (j === index) return
+          const otherDist = Math.hypot(laneX(other.lane) - wx, other.z - vehicle.z)
+          if (otherDist < nearestDistance) {
+            nearestDistance = otherDist
+            nearest = j
+          }
         })
+        fuseVehicles(index, nearest >= 0 ? nearest : null, 'line')
         setAbstractVehicles((previous) => {
           const next = new Set(previous)
           if (next.has(index)) next.delete(index)
@@ -1512,6 +1864,7 @@ function StreetScene({
             <Vehicle
               type={types[i] ?? vehicle.type}
               abstract={abstractVehicles.has(i)}
+              fused={fusedView[i] ?? 0}
               palette={palette}
               conditionId={conditionId}
             />
@@ -1613,17 +1966,20 @@ function laneX(lane: number): number {
 function Vehicle({
   type,
   abstract = false,
+  fused = 0,
   palette,
   conditionId,
 }: {
   type: Vehicle['type']
   abstract?: boolean
+  fused?: number
   palette: CreaturePalette
   conditionId: ConditionId | null
 }) {
   const [displayed, setDisplayed] = useState<Vehicle['type']>(type)
   const [phase, setPhase] = useState<'idle' | 'shrink' | 'grow'>('idle')
   const group = useRef<THREE.Group>(null)
+  const satellites = useRef<THREE.Group>(null)
   const scale = useRef(1)
   const target = useRef(type)
 
@@ -1644,9 +2000,14 @@ function Vehicle({
       if (scale.current >= 1) setPhase('idle')
     }
     if (group.current) {
-      group.current.scale.setScalar(scale.current)
-      group.current.rotation.y += delta * (phase === 'idle' ? 0.15 : 3.5)
+      const compound = 1 + Math.min(5, fused) * 0.11
+      group.current.scale.setScalar(scale.current * compound)
+      group.current.rotation.y += delta * (phase === 'idle' ? 0.15 + fused * 0.08 : 3.5)
       group.current.position.y = Math.sin(state.clock.elapsedTime * 2 + scale.current * 4) * 0.03 * (conditionId === 'crisis' ? 3 : 1)
+    }
+    if (satellites.current) {
+      satellites.current.rotation.y += delta * (0.5 + fused * 0.35)
+      satellites.current.rotation.x = Math.sin(state.clock.elapsedTime * 0.7) * 0.25
     }
   })
 
@@ -1753,6 +2114,47 @@ function Vehicle({
           </mesh>
         </group>
       )}
+      {fused > 0 ? (
+        <group ref={satellites}>
+          {Array.from({ length: Math.min(5, fused) }, (_, i) => {
+            const angle = (i / Math.min(5, fused)) * Math.PI * 2
+            const radius = 0.9 + (i % 2) * 0.3
+            const satColor = [palette.accents[0], palette.accents[1], palette.accents[2], palette.rooms[0], palette.rooms[1]][i % 5]!
+            return (
+              <group
+                key={`sat-${i}`}
+                position={[Math.cos(angle) * radius, 0.14 + Math.sin(angle * 2) * 0.22, Math.sin(angle) * radius]}
+                rotation={[angle * 0.5, angle, 0]}
+              >
+                {i % 3 === 0 ? (
+                  <mesh>
+                    <icosahedronGeometry args={[0.28, 0]} />
+                    <meshBasicMaterial color={satColor} wireframe />
+                  </mesh>
+                ) : i % 3 === 1 ? (
+                  <mesh>
+                    <coneGeometry args={[0.22, 0.46, 5]} />
+                    <meshBasicMaterial color={satColor} />
+                  </mesh>
+                ) : (
+                  <mesh rotation={[Math.PI / 2, 0, 0]}>
+                    <torusGeometry args={[0.26, 0.05, 5, 10]} />
+                    <meshBasicMaterial color={satColor} />
+                  </mesh>
+                )}
+              </group>
+            )
+          })}
+          <mesh rotation={[Math.PI / 2, 0, 0]}>
+            <torusGeometry args={[0.98, 0.025, 4, 22]} />
+            <meshBasicMaterial color={palette.human} transparent opacity={0.72} />
+          </mesh>
+          <mesh rotation={[0, Math.PI / 3, Math.PI / 2]}>
+            <torusGeometry args={[1.18, 0.02, 4, 22]} />
+            <meshBasicMaterial color={palette.accents[2]} transparent opacity={0.55} />
+          </mesh>
+        </group>
+      ) : null}
       {conditionId === 'crisis' ? (
         <mesh position={[0, 0.7, 0]}>
           <sphereGeometry args={[0.06, 6, 6]} />
